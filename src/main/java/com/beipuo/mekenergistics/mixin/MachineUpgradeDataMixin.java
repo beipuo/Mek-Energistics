@@ -27,16 +27,6 @@ public abstract class MachineUpgradeDataMixin {
             RedstoneControl control, IEnergyContainer energy, int[] progress, EnergyInventorySlot energySlot,
             List<IInventorySlot> inputs, List<IInventorySlot> outputs, boolean sorting,
             List<ITileComponent> sourceComponents, CallbackInfo ci) {
-        for (ITileComponent component : sourceComponents) {
-            if (!(component instanceof MeUpgradeComponentState state)) {
-                continue;
-            }
-            CompoundTag snapshot = state.mekenergistics$captureTierState(registries);
-            if (!snapshot.isEmpty()) {
-                CompoundTag componentTag = this.components.getCompound(component.getComponentKey());
-                componentTag.put(MeUpgradeComponentState.TRANSFER_TAG, snapshot);
-                this.components.put(component.getComponentKey(), componentTag);
-            }
-        }
+        MeUpgradeComponentState.captureTierState(this.components, registries, sourceComponents);
     }
 }

@@ -16,7 +16,10 @@ import com.beipuo.mekenergistics.blockentity.support.MeNetworkEnergyHelper;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwner;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeType;
 import java.util.List;
+import me.ramidzkh.mekae2.ae2.MekanismKey;
 import mekanism.api.energy.IEnergyContainer;
+import mekanism.common.inventory.slot.FactoryInputInventorySlot;
+import mekanism.common.registries.MekanismChemicals;
 import mekanism.common.tile.base.TileEntityMekanism;
 import mekanism.common.tile.factory.TileEntityFactory;
 import mekanism.common.recipe.lookup.monitor.FactoryRecipeCacheLookupMonitor;
@@ -28,11 +31,13 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -52,6 +57,44 @@ public final class MeUpgradeRegressionGameTests {
     @GameTest(template = "empty_3x3x3", timeoutTicks = 120)
     public static void meTierInstallersPreservePatterns(GameTestHelper helper) {
         tierUpgrade(helper, true);
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 120)
+    public static void supremeOxidizingFactoryRetainsInstalledPatterns(GameTestHelper helper) {
+        place(helper, "mekanism_extras:absolute_oxidizing_factory");
+        helper.setBlock(POWER, AEBlocks.CREATIVE_ENERGY_CELL.block());
+        var redstone = MekanismKey.of(MekanismChemicals.REDSTONE.asStack(1));
+        ItemStack enriched = PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(AEItemKey.of(item("mekanism:enriched_redstone")), 1)),
+                List.of(new GenericStack(redstone, 80)));
+        ItemStack dust = PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(AEItemKey.of(Items.REDSTONE), 1)), List.of(new GenericStack(redstone, 10)));
+        helper.startSequence().thenExecuteAfter(1, () -> {
+            install(helper);
+            machine(helper).getPatternSlots().get(0).setStack(enriched.copy());
+            machine(helper).getPatternSlots().get(10).setStack(dust.copy());
+            machine(helper).getRecipeAeSupport().setSmartPatternMultiplicationEnabled(false);
+        }).thenExecuteAfter(20, () -> {
+            var player = helper.makeMockPlayer(GameType.SURVIVAL);
+            player.setShiftKeyDown(true);
+            var pos = helper.absolutePos(MACHINE);
+            ItemStack installer = new ItemStack(item("mekanism_extras:supreme_tier_installer"));
+            helper.assertTrue(installer.getItem().useOn(new UseOnContext(helper.getLevel(), player, InteractionHand.MAIN_HAND,
+                    installer, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false))).consumesAction(),
+                    "supreme installer failed");
+            helper.assertTrue(installer.isEmpty(), "supreme installer was not consumed");
+            helper.assertTrue(BuiltInRegistries.BLOCK.getKey(helper.getBlockState(MACHINE).getBlock())
+                    .equals(ResourceLocation.parse("mekanism_extras:supreme_oxidizing_factory")), "wrong destination factory");
+        }).thenExecuteAfter(20, () -> {
+            var machine = machine(helper);
+            var slots = machine.getPatternSlots();
+            helper.assertTrue(ItemStack.matches(slots.get(0).getStack(), enriched), "first oxidizing pattern was lost");
+            helper.assertTrue(ItemStack.matches(slots.get(10).getStack(), dust), "later oxidizing pattern was lost");
+            helper.assertTrue(slots.stream().filter(slot -> !slot.isEmpty()).count() == 2, "patterns were duplicated");
+            helper.assertTrue(!machine.isSmartPatternMultiplicationEnabled(), "ME configuration was reset");
+            helper.assertTrue(machine.getMainNode().isActive(), "upgraded factory did not reconnect");
+            helper.assertTrue(machine.getAvailablePatterns().size() == 2, "upgraded patterns were not published");
+        }).thenSucceed();
     }
 
     private static void tierUpgrade(GameTestHelper helper, boolean nativeMe) {
@@ -98,6 +141,34 @@ public final class MeUpgradeRegressionGameTests {
     @GameTest(template = "empty_3x3x3")
     public static void carriedMeFactoryEncodesAndRestores(GameTestHelper helper) {
         carriedMachine(helper, "mekenergistics:me_basic_enriching_factory");
+    }
+
+    @GameTest(template = "empty_3x3x3")
+    public static void destroyingFilledCrushingFactoryDropReleasesInventory(GameTestHelper helper) {
+        place(helper, "mekenergistics:me_ultimate_crushing_factory");
+        helper.startSequence().thenExecuteAfter(1, () -> {
+            var factory = (TileEntityFactory<?>) tile(helper);
+            var input = factory.getInventorySlots(null).stream()
+                    .filter(FactoryInputInventorySlot.class::isInstance)
+                    .findFirst().orElseThrow();
+            input.setStack(new ItemStack(Items.COBBLESTONE, 17));
+            var level = helper.getLevel();
+            var pos = helper.absolutePos(MACHINE);
+            var state = helper.getBlockState(MACHINE);
+            var stack = net.minecraft.world.level.block.Block.getDrops(state, level, pos, factory).stream()
+                    .filter(drop -> drop.is(state.getBlock().asItem())).findFirst().orElseThrow();
+            // Round-trip the drop to exercise the same components as a saved item entity.
+            stack = ItemStack.parse(level.registryAccess(), stack.save(level.registryAccess())).orElseThrow();
+            helper.setBlock(MACHINE, net.minecraft.world.level.block.Blocks.AIR);
+            var drop = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
+            level.addFreshEntity(drop);
+            drop.hurt(level.damageSources().generic(), 10);
+            helper.assertTrue(drop.isRemoved(), "machine drop survived lethal damage");
+            int released = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(1),
+                    entity -> entity.getItem().is(Items.COBBLESTONE)).stream()
+                    .mapToInt(entity -> entity.getItem().getCount()).sum();
+            helper.assertTrue(released == 17, "destroyed factory released " + released + " of 17 input items");
+        }).thenSucceed();
     }
 
     @GameTest(template = "empty_3x3x3")
