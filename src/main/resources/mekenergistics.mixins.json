@@ -9,6 +9,7 @@
     "UpgradePersistenceMixin",
     "TileComponentUpgradeMixin",
     "MachineUpgradeDataMixin",
+    "MekmmItemToChemicalUpgradeDataMixin",
     "TileEntityElectricMachineAccessor",
     "TileEntityCombiningFactoryAccessor",
     "TileEntityAdvancedElectricMachineAccessor",
