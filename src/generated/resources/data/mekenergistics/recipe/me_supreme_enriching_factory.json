@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_supreme_enriching_factory"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "mekanism_extras:supreme_enriching_factory"

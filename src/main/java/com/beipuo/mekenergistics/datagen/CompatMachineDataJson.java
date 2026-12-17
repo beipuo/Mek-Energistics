@@ -192,7 +192,7 @@ final class CompatMachineDataJson {
             conditions.add(itemExists(spec.meBlockId()));
             root.add("neoforge:conditions", conditions);
         }
-        root.addProperty("type", "minecraft:crafting_shapeless");
+        root.addProperty("type", MekEnergistics.MODID + ":machine_installation");
 
         JsonArray ingredients = new JsonArray();
         ingredients.add(itemIngredient(spec.sourceBlockId()));

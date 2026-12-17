@@ -104,10 +104,5 @@ final class MeMekmmItemChemicalMachineSupport<TILE extends TileEntityMekanism & 
     public AeOutputMode getAeOutputMode() { return this.aeOutputMode; }
     public void cycleAeOutputMode() { this.aeOutputMode = this.aeOutputMode.next(); this.owner.setChanged(); }
     public <RECIPE extends MekanismRecipe<?>> CachedRecipe<RECIPE> wrapRecipeEnergy(MachineEnergyContainer<?> energyContainer, CachedRecipe<RECIPE> cachedRecipe) { return aeSupport().wrapRecipeEnergy(energyContainer, cachedRecipe); }
-    void clearRemoved() { aeSupport().createOnFirstTick(); }
-    void setRemoved() { aeSupport().destroyNode(); }
-    void onChunkUnloaded() { aeSupport().destroyNode(); }
-    void addContainerTrackers(MekanismContainer container) { aeSupport().addAeTrackers(container, this::getAeOutputMode, mode -> this.aeOutputMode = mode, false); }
-    void saveAdditional(CompoundTag tag, HolderLookup.@NotNull Provider registries) { aeSupport().saveAeState(tag, registries, this.aeOutputMode); }
-    void loadAdditional(CompoundTag tag, HolderLookup.@NotNull Provider registries) { this.aeOutputMode = aeSupport().loadAeState(tag, registries); }
+    void restoreAeOutputMode(AeOutputMode mode) { this.aeOutputMode = mode; }
 }

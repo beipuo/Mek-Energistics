@@ -12,10 +12,7 @@ import mekanism.api.inventory.IInventorySlot;
 import mekanism.api.recipes.ItemStackChemicalToItemStackRecipe;
 import mekanism.api.recipes.cache.CachedRecipe;
 import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
-import mekanism.common.inventory.container.MekanismContainer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
@@ -38,12 +35,6 @@ public class MeEMExtraPaintingFactoryBlockEntity extends TileEntityEMExtraPainti
                 MeMachineIoAdapter.chemicalInput(this.chemicalTank),
                 MeMachineIoAdapter.itemInput(getExtraSlot())));
     }
-    @Override public void addContainerTrackers(MekanismContainer c) { super.addContainerTrackers(c); addAeOutputModeTracker(c); }
     @Override public CachedRecipe<ItemStackChemicalToItemStackRecipe> createNewCachedRecipe(@NotNull ItemStackChemicalToItemStackRecipe r, int i) { return MeFactoryAeSupport.withAeRecipeEnergy(this, this.energyContainer, super.createNewCachedRecipe(r, i)); }
     @Override protected boolean onUpdateServer() { return getAeSupport().processPatternIo(super.onUpdateServer()); }
-    @Override public void clearRemoved() { super.clearRemoved(); getAeSupport().createNodeOnFirstTick(this); }
-    @Override public void setRemoved() { getAeSupport().destroy(); super.setRemoved(); }
-    @Override public void onChunkUnloaded() { getAeSupport().destroy(); super.onChunkUnloaded(); }
-    @Override public void saveAdditional(CompoundTag t, HolderLookup.Provider r) { super.saveAdditional(t, r); getAeSupport().saveAll(t, r); }
-    @Override public void loadAdditional(CompoundTag t, HolderLookup.Provider r) { super.loadAdditional(t, r); getAeSupport().loadAll(t, r); }
 }

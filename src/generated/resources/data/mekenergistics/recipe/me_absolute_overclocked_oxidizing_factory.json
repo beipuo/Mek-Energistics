@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_absolute_overclocked_oxidizing_factory"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "emextras:absolute_overclocked_oxidizing_factory"

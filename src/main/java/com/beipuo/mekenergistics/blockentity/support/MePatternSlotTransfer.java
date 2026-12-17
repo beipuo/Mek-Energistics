@@ -15,6 +15,7 @@ import mekanism.common.tile.base.TileEntityUpdateable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
@@ -210,6 +211,17 @@ public final class MePatternSlotTransfer {
         ItemStack stack = new ItemStack(targetBlock);
         stack.applyComponents(updateable.collectComponents());
         target.applyComponentsFromItemStack(stack);
+    }
+
+    /** Item counterpart of {@link #copyMekanismComponents}, for upgrades made in a crafting grid. */
+    public static void copyMachineItemData(ItemStack source, ItemStack target) {
+        target.applyComponents(source.getComponentsPatch());
+        CustomData data = target.get(DataComponents.BLOCK_ENTITY_DATA);
+        if (data != null && target.getItem() instanceof BlockItem item) {
+            // Both machines read the same ME tags; only the owner named in the data differs.
+            String id = BuiltInRegistries.BLOCK.getKey(item.getBlock()).toString();
+            target.set(DataComponents.BLOCK_ENTITY_DATA, data.update(tag -> tag.putString("id", id)));
+        }
     }
 
     @Nullable

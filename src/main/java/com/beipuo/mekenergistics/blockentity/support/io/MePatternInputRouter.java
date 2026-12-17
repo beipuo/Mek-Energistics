@@ -33,17 +33,8 @@ public final class MePatternInputRouter {
             return false;
         }
 
-        List<Map.Entry<AEKey, Long>> requestList = new ArrayList<>(requests.entrySet());
-        List<Insertion> plan = new ArrayList<>();
-        boolean assigned = requestList.size() == 1
-                ? assignSingle(requestList.get(0), ports, plan,
-                        new IdentityHashMap<>(), new IdentityHashMap<>())
-                : assign(requestList, 0, requestList.get(0).getValue(),
-                        ports, plan, 0, new IdentityHashMap<>(), new IdentityHashMap<>());
-        if (!assigned) {
-            return false;
-        }
-        return executePlan(plan);
+        Assignment assignment = new Assignment();
+        return assignment.assign(requests, ports) && executePlan(assignment.plan);
     }
 
     /**
@@ -57,10 +48,8 @@ public final class MePatternInputRouter {
             return false;
         }
 
-        List<Insertion> plan = new ArrayList<>();
-        boolean assigned = assignLanes(laneInputs, lanePorts, 0, plan,
-                new IdentityHashMap<>(), new IdentityHashMap<>());
-        return assigned && executePlan(plan);
+        Assignment assignment = new Assignment();
+        return assignment.assignLanes(laneInputs, lanePorts, 0) && executePlan(assignment.plan);
     }
 
     /** Returns the largest whole-copy batch that can be simulated by the ports. */
@@ -157,202 +146,199 @@ public final class MePatternInputRouter {
         return low;
     }
 
-    private static boolean assign(List<Map.Entry<AEKey, Long>> requests, int index, long remaining,
-            List<? extends MeInputPort> ports, List<Insertion> plan,
-            int requestPlanStart,
-            Map<MeInputPort, AEKey> reservedKeys, Map<MeInputPort, Long> reservedAmounts) {
-        return assign(requests, index, remaining, ports, plan, requestPlanStart, reservedKeys, reservedAmounts,
-                new int[] {MAX_ASSIGNMENT_CALLS});
-    }
+    /** One attempt to spread requests over ports. Only simulates; the plan is executed separately. */
+    private static final class Assignment {
+        private final List<Insertion> plan = new ArrayList<>();
+        private final Map<MeInputPort, AEKey> reservedKeys = new IdentityHashMap<>();
+        private final Map<MeInputPort, Long> reservedAmounts = new IdentityHashMap<>();
+        private int calls = MAX_ASSIGNMENT_CALLS;
 
-    private static boolean assign(List<Map.Entry<AEKey, Long>> requests, int index, long remaining,
-            List<? extends MeInputPort> ports, List<Insertion> plan,
-            int requestPlanStart,
-            Map<MeInputPort, AEKey> reservedKeys, Map<MeInputPort, Long> reservedAmounts, int[] budget) {
-        if (plan.size() >= MAX_ASSIGNMENT_STEPS || --budget[0] < 0) {
-            return false;
-        }
-        if (index >= requests.size()) {
-            return true;
-        }
-        Map.Entry<AEKey, Long> request = requests.get(index);
-        if (remaining <= 0) {
-            return assign(requests, index + 1,
-                    index + 1 < requests.size() ? requests.get(index + 1).getValue() : 0,
-                    ports, plan, plan.size(), reservedKeys, reservedAmounts, budget);
-        }
-        for (MeInputPort port : ports) {
-            boolean usedInRequest = false;
-            for (int i = requestPlanStart; i < plan.size(); i++) {
-                if (plan.get(i).port() == port) {
-                    usedInRequest = true;
-                    break;
-                }
-            }
-            if (usedInRequest) {
-                continue;
-            }
-            AEKey reservedKey = reservedKeys.get(port);
-            if (!port.supports(request.getKey()) || reservedKey != null && !reservedKey.equals(request.getKey())) {
-                continue;
-            }
-            long alreadyReserved = reservedAmounts.getOrDefault(port, 0L);
-            long available = simulateAdditionalCapacity(
-                    port, request.getKey(), remaining, alreadyReserved);
-            if (available <= 0) {
-                continue;
-            }
-            long accepted = Math.min(remaining, available);
-            if (accepted <= 0 || alreadyReserved > Long.MAX_VALUE - accepted) {
-                continue;
-            }
-            int planSize = plan.size();
-            plan.add(new Insertion(port, request.getKey(), accepted));
-            reservedKeys.put(port, request.getKey());
-            reservedAmounts.put(port, alreadyReserved + accepted);
-            if (assign(requests, index, remaining - accepted, ports, plan, requestPlanStart,
-                    reservedKeys, reservedAmounts, budget)) {
-                return true;
-            }
-            while (plan.size() > planSize) {
-                plan.remove(plan.size() - 1);
-            }
-            if (alreadyReserved == 0) {
-                reservedKeys.remove(port);
-                reservedAmounts.remove(port);
-            } else {
-                reservedAmounts.put(port, alreadyReserved);
-            }
-        }
-        return false;
-    }
+        private List<Map.Entry<AEKey, Long>> requests = List.of();
+        private List<? extends MeInputPort> ports = List.of();
+        /** Capacity per port and request; computed once the straightforward assignment failed. */
+        private long[][] capacities;
 
-    /** Fast path for the overwhelmingly common single-key request, including large factories. */
-    private static boolean assignSingle(Map.Entry<AEKey, Long> request,
-            List<? extends MeInputPort> ports, List<Insertion> plan,
-            Map<MeInputPort, AEKey> reservedKeys, Map<MeInputPort, Long> reservedAmounts) {
-        long remaining = request.getValue();
-        for (MeInputPort port : ports) {
-            AEKey reservedKey = reservedKeys.get(port);
-            if (!port.supports(request.getKey()) || reservedKey != null && !reservedKey.equals(request.getKey())) {
-                continue;
-            }
-            long alreadyReserved = reservedAmounts.getOrDefault(port, 0L);
-            long available = simulateAdditionalCapacity(
-                    port, request.getKey(), remaining, alreadyReserved);
-            long accepted = Math.min(remaining, available);
-            if (accepted <= 0 || alreadyReserved > Long.MAX_VALUE - accepted) {
-                continue;
-            }
-            plan.add(new Insertion(port, request.getKey(), accepted));
-            reservedKeys.put(port, request.getKey());
-            reservedAmounts.put(port, alreadyReserved + accepted);
-            remaining -= accepted;
+        boolean assign(Map<AEKey, Long> requested, List<? extends MeInputPort> candidates) {
+            this.requests = new ArrayList<>(requested.entrySet());
+            this.ports = candidates;
+            return assign(0, this.requests.getFirst().getValue(), 0);
+        }
+
+        /**
+         * Places the rest of one request on the ports from {@code firstPort} on, then the following
+         * requests. A port serves one key only, so the order in which a request fills its ports does
+         * not matter and each set of ports is tried once.
+         */
+        private boolean assign(int index, long remaining, int firstPort) {
             if (remaining <= 0) {
+                return index + 1 >= this.requests.size()
+                        || assign(index + 1, this.requests.get(index + 1).getValue(), 0);
+            }
+            if (exhausted() || this.capacities != null && !enoughCapacity(index, remaining, firstPort)) {
+                return false;
+            }
+            AEKey key = this.requests.get(index).getKey();
+            for (int i = firstPort; i < this.ports.size(); i++) {
+                MeInputPort port = this.ports.get(i);
+                if (!accepts(port, key) || this.capacities != null && equalsRejectedPort(i, firstPort)) {
+                    continue;
+                }
+                long reserved = reserved(port);
+                long accepted = Math.min(remaining, simulateAdditionalCapacity(port, key, remaining, reserved));
+                if (accepted <= 0 || reserved > Long.MAX_VALUE - accepted) {
+                    continue;
+                }
+                int planSize = this.plan.size();
+                reserve(port, key, reserved, accepted);
+                if (assign(index, remaining - accepted, i + 1)) {
+                    return true;
+                }
+                release(port, reserved, planSize);
+                if (this.requests.size() == 1) {
+                    // Every port was already used as far as it goes.
+                    return false;
+                }
+                if (this.capacities == null) {
+                    measureCapacities();
+                }
+            }
+            return false;
+        }
+
+        private void measureCapacities() {
+            this.capacities = new long[this.ports.size()][this.requests.size()];
+            for (int i = 0; i < this.capacities.length; i++) {
+                MeInputPort port = this.ports.get(i);
+                for (int j = 0; j < this.capacities[i].length; j++) {
+                    AEKey key = this.requests.get(j).getKey();
+                    this.capacities[i][j] = port.supports(key)
+                            ? simulateAdditionalCapacity(port, key, Long.MAX_VALUE, 0) : 0;
+                }
+            }
+        }
+
+        /** Whether the free ports could hold this request and each later one if it had them alone. */
+        private boolean enoughCapacity(int index, long remaining, int firstPort) {
+            for (int j = index; j < this.requests.size(); j++) {
+                long missing = j == index ? remaining : this.requests.get(j).getValue();
+                for (int i = j == index ? firstPort : 0; i < this.capacities.length && missing > 0; i++) {
+                    if (!this.reservedKeys.containsKey(this.ports.get(i))) {
+                        missing -= this.capacities[i][j];
+                    }
+                }
+                if (missing > 0) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** A free port that looks exactly like one that just led nowhere leads nowhere either. */
+        private boolean equalsRejectedPort(int candidate, int firstPort) {
+            for (int i = firstPort; i < candidate; i++) {
+                if (!this.reservedKeys.containsKey(this.ports.get(i))
+                        && java.util.Arrays.equals(this.capacities[i], this.capacities[candidate])) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean assignLanes(KeyCounter[] laneInputs,
+                List<? extends List<? extends MeInputPort>> lanePorts, int lane) {
+            if (lane >= laneInputs.length) {
                 return true;
             }
-        }
-        return false;
-    }
-
-    private static boolean assignLanes(KeyCounter[] laneInputs,
-            List<? extends List<? extends MeInputPort>> lanePorts, int lane,
-            List<Insertion> plan, Map<MeInputPort, AEKey> reservedKeys,
-            Map<MeInputPort, Long> reservedAmounts) {
-        if (plan.size() >= MAX_ASSIGNMENT_STEPS) {
-            return false;
-        }
-        if (lane >= laneInputs.length) {
-            return true;
-        }
-        Map<AEKey, Long> requests = normalize(new KeyCounter[] {laneInputs[lane]});
-        if (requests == null || requests.size() != 1) {
-            return false;
-        }
-        Map.Entry<AEKey, Long> request = requests.entrySet().iterator().next();
-        return assignLanePorts(laneInputs, lanePorts, lane, request.getKey(), request.getValue(),
-                lanePorts.get(lane), 0, plan, reservedKeys, reservedAmounts);
-    }
-
-    private static boolean assignLanePorts(KeyCounter[] laneInputs,
-            List<? extends List<? extends MeInputPort>> lanePorts, int lane, AEKey key,
-            long remaining, List<? extends MeInputPort> ports, int portIndex,
-            List<Insertion> plan, Map<MeInputPort, AEKey> reservedKeys,
-            Map<MeInputPort, Long> reservedAmounts) {
-        if (remaining <= 0) {
-            return assignLanes(laneInputs, lanePorts, lane + 1, plan, reservedKeys, reservedAmounts);
-        }
-        if (portIndex >= ports.size() || plan.size() >= MAX_ASSIGNMENT_STEPS) {
-            return false;
+            Map<AEKey, Long> lanesRequests = normalize(new KeyCounter[] {laneInputs[lane]});
+            if (lanesRequests == null || lanesRequests.size() != 1) {
+                return false;
+            }
+            Map.Entry<AEKey, Long> request = lanesRequests.entrySet().iterator().next();
+            return assignLanePorts(laneInputs, lanePorts, lane, request.getKey(), request.getValue(), 0);
         }
 
-        MeInputPort port = ports.get(portIndex);
-        AEKey reservedKey = reservedKeys.get(port);
-        if (port.supports(key) && (reservedKey == null || reservedKey.equals(key))) {
-            long alreadyReserved = reservedAmounts.getOrDefault(port, 0L);
-            long available = simulateAdditionalCapacity(port, key, remaining, alreadyReserved);
-            long maximum = Math.min(remaining, available);
-            if (maximum > 0) {
-                long capacityAfter = remainingLaneCapacity(
-                        key, remaining, ports, portIndex + 1, reservedKeys, reservedAmounts);
-                long minimum = Math.max(0L, remaining - capacityAfter);
-                if (tryLaneAllocation(laneInputs, lanePorts, lane, key, remaining, ports,
-                        portIndex, plan, reservedKeys, reservedAmounts, port, alreadyReserved, maximum)) {
-                    return true;
-                }
-                if (minimum > 0 && minimum < maximum
-                        && tryLaneAllocation(laneInputs, lanePorts, lane, key, remaining, ports,
-                                portIndex, plan, reservedKeys, reservedAmounts, port, alreadyReserved, minimum)) {
-                    return true;
+        private boolean assignLanePorts(KeyCounter[] laneInputs, List<? extends List<? extends MeInputPort>> lanePorts,
+                int lane, AEKey key, long remaining, int portIndex) {
+            if (remaining <= 0) {
+                return assignLanes(laneInputs, lanePorts, lane + 1);
+            }
+            List<? extends MeInputPort> candidates = lanePorts.get(lane);
+            if (portIndex >= candidates.size() || exhausted()) {
+                return false;
+            }
+            MeInputPort port = candidates.get(portIndex);
+            if (accepts(port, key)) {
+                long reserved = reserved(port);
+                long maximum = Math.min(remaining, simulateAdditionalCapacity(port, key, remaining, reserved));
+                if (maximum > 0) {
+                    if (tryLaneAmount(laneInputs, lanePorts, lane, key, remaining, portIndex, reserved, maximum)) {
+                        return true;
+                    }
+                    // Leave as much as possible of a port shared with a later lane.
+                    long minimum = remaining - laneCapacity(key, remaining, candidates, portIndex + 1);
+                    if (minimum > 0 && minimum < maximum
+                            && tryLaneAmount(laneInputs, lanePorts, lane, key, remaining, portIndex, reserved, minimum)) {
+                        return true;
+                    }
                 }
             }
+            return assignLanePorts(laneInputs, lanePorts, lane, key, remaining, portIndex + 1);
         }
 
-        return assignLanePorts(laneInputs, lanePorts, lane, key, remaining, ports,
-                portIndex + 1, plan, reservedKeys, reservedAmounts);
-    }
-
-    private static boolean tryLaneAllocation(KeyCounter[] laneInputs,
-            List<? extends List<? extends MeInputPort>> lanePorts, int lane, AEKey key,
-            long remaining, List<? extends MeInputPort> ports, int portIndex,
-            List<Insertion> plan, Map<MeInputPort, AEKey> reservedKeys,
-            Map<MeInputPort, Long> reservedAmounts, MeInputPort port,
-            long alreadyReserved, long amount) {
-        int planSize = plan.size();
-        plan.add(new Insertion(port, key, amount));
-        reservedKeys.put(port, key);
-        reservedAmounts.put(port, alreadyReserved + amount);
-        if (assignLanePorts(laneInputs, lanePorts, lane, key, remaining - amount, ports,
-                portIndex + 1, plan, reservedKeys, reservedAmounts)) {
-            return true;
-        }
-        while (plan.size() > planSize) {
-            plan.remove(plan.size() - 1);
-        }
-        if (alreadyReserved == 0) {
-            reservedKeys.remove(port);
-            reservedAmounts.remove(port);
-        } else {
-            reservedAmounts.put(port, alreadyReserved);
-        }
-        return false;
-    }
-
-    private static long remainingLaneCapacity(AEKey key, long requested,
-            List<? extends MeInputPort> ports, int start,
-            Map<MeInputPort, AEKey> reservedKeys, Map<MeInputPort, Long> reservedAmounts) {
-        long capacity = 0;
-        for (int i = start; i < ports.size() && capacity < requested; i++) {
-            MeInputPort port = ports.get(i);
-            AEKey reservedKey = reservedKeys.get(port);
-            if (!port.supports(key) || reservedKey != null && !reservedKey.equals(key)) {
-                continue;
+        private boolean tryLaneAmount(KeyCounter[] laneInputs, List<? extends List<? extends MeInputPort>> lanePorts,
+                int lane, AEKey key, long remaining, int portIndex, long reserved, long amount) {
+            MeInputPort port = lanePorts.get(lane).get(portIndex);
+            int planSize = this.plan.size();
+            reserve(port, key, reserved, amount);
+            if (assignLanePorts(laneInputs, lanePorts, lane, key, remaining - amount, portIndex + 1)) {
+                return true;
             }
-            long available = simulateAdditionalCapacity(
-                    port, key, requested - capacity, reservedAmounts.getOrDefault(port, 0L));
-            capacity = available > Long.MAX_VALUE - capacity ? Long.MAX_VALUE : capacity + available;
+            release(port, reserved, planSize);
+            return false;
         }
-        return capacity;
+
+        private long laneCapacity(AEKey key, long requested, List<? extends MeInputPort> candidates, int start) {
+            long capacity = 0;
+            for (int i = start; i < candidates.size() && capacity < requested; i++) {
+                MeInputPort port = candidates.get(i);
+                if (accepts(port, key)) {
+                    capacity += Math.min(requested - capacity,
+                            simulateAdditionalCapacity(port, key, requested - capacity, reserved(port)));
+                }
+            }
+            return capacity;
+        }
+
+        private boolean exhausted() {
+            return this.plan.size() >= MAX_ASSIGNMENT_STEPS || --this.calls < 0;
+        }
+
+        private boolean accepts(MeInputPort port, AEKey key) {
+            AEKey reservedKey = this.reservedKeys.get(port);
+            return (reservedKey == null || reservedKey.equals(key)) && port.supports(key);
+        }
+
+        private long reserved(MeInputPort port) {
+            return this.reservedAmounts.getOrDefault(port, 0L);
+        }
+
+        private void reserve(MeInputPort port, AEKey key, long reserved, long amount) {
+            this.plan.add(new Insertion(port, key, amount));
+            this.reservedKeys.put(port, key);
+            this.reservedAmounts.put(port, reserved + amount);
+        }
+
+        private void release(MeInputPort port, long reserved, int planSize) {
+            while (this.plan.size() > planSize) {
+                this.plan.removeLast();
+            }
+            if (reserved == 0) {
+                this.reservedKeys.remove(port);
+                this.reservedAmounts.remove(port);
+            } else {
+                this.reservedAmounts.put(port, reserved);
+            }
+        }
     }
 
     private static long simulateAdditionalCapacity(MeInputPort port, AEKey key,
@@ -398,14 +384,7 @@ public final class MePatternInputRouter {
         if (requests == null || requests.isEmpty()) {
             return false;
         }
-        List<Insertion> plan = new ArrayList<>();
-        List<Map.Entry<AEKey, Long>> requestList = new ArrayList<>(requests.entrySet());
-        boolean accepted = requestList.size() == 1
-                ? assignSingle(requestList.get(0), ports, plan,
-                        new IdentityHashMap<>(), new IdentityHashMap<>())
-                : assign(requestList, 0, requestList.get(0).getValue(), ports, plan, 0,
-                        new IdentityHashMap<>(), new IdentityHashMap<>());
-        return accepted;
+        return new Assignment().assign(requests, ports);
     }
 
     private static boolean validLanes(KeyCounter[] inputs, List<? extends List<? extends MeInputPort>> lanePorts) {
@@ -430,9 +409,7 @@ public final class MePatternInputRouter {
         if (!validLanes(inputs, lanePorts)) {
             return false;
         }
-        List<Insertion> plan = new ArrayList<>();
-        return assignLanes(inputs, lanePorts, 0, plan,
-                new IdentityHashMap<>(), new IdentityHashMap<>());
+        return new Assignment().assignLanes(inputs, lanePorts, 0);
     }
 
     private static KeyCounter[] scale(KeyCounter[] inputs, long copies) {

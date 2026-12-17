@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_infinite_multiversal_crushing_factory"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "emextras:infinite_multiversal_crushing_factory"

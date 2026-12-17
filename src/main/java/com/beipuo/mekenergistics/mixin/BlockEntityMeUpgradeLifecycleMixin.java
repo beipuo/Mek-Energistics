@@ -1,5 +1,6 @@
 package com.beipuo.mekenergistics.mixin;
 
+import com.beipuo.mekenergistics.blockentity.api.MeNativeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -13,6 +14,9 @@ public abstract class BlockEntityMeUpgradeLifecycleMixin {
     private void mekenergistics$createMeNode(CallbackInfo ci) {
         if ((Object) this instanceof MeUpgradeableMachine machine) {
             machine.createMeNodeIfActive();
+        }
+        if ((Object) this instanceof MeNativeMachine machine) {
+            machine.attachNativeMeNode();
         }
     }
 }

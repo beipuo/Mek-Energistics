@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_cosmic_dense_pigment_extracting_factory"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "emextras:cosmic_dense_pigment_extracting_factory"

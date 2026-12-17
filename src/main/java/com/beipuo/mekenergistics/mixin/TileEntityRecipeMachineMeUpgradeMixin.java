@@ -285,7 +285,7 @@ public abstract class TileEntityRecipeMachineMeUpgradeMixin implements MeUpgrade
         container.track(SyncableBoolean.create(this::mekenergistics$isInstalled,
                 active -> mekenergistics$runtimeState().acceptClientActive(active)));
         mekenergistics$support().addAeTrackers(container, this::getAeOutputMode,
-                mode -> this.mekenergistics$aeOutputMode = mode, true);
+                mode -> this.mekenergistics$aeOutputMode = mode);
     }
 
     @Override

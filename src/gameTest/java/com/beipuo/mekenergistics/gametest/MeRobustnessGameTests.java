@@ -8,9 +8,12 @@ import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.support.MePatternSlotTransfer;
+import com.beipuo.mekenergistics.crafting.MeInstallationRecipe;
 import com.beipuo.mekenergistics.item.MeTierInstallerItem;
+import com.beipuo.mekenergistics.registry.ModBlocks;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwner;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeType;
+import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -34,6 +37,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
@@ -43,6 +47,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.DirectionalPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -250,6 +257,72 @@ public final class MeRobustnessGameTests {
                 player);
         helper.assertTrue(helper.getBlockState(MACHINE).getBlock() != before, "empty machine was not upgraded");
         helper.succeed();
+    }
+
+    /** The crafting grid upgrade must keep what the in-world upgrade keeps. */
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 60)
+    public static void craftedUpgradeKeepsMachineContents(GameTestHelper helper) {
+        place(helper, "mekanism:enrichment_chamber");
+        ItemStack pattern = pattern(Items.IRON_ORE, Items.IRON_INGOT);
+        helper.startSequence().thenExecuteAfter(1, () -> {
+            install(helper);
+            machineSlot(helper).setStack(new ItemStack(Items.IRON_ORE, 7));
+            tile(helper).getEnergyContainers(null).getFirst().setEnergy(1_234);
+            machine(helper).getPatternSlots().getFirst().setStack(pattern.copy());
+            loadQueue(helper, 8);
+            machine(helper).setAeOutputMode(AeOutputMode.NONE);
+            ItemStack crafted = craftUpgrade(helper, dropOf(helper));
+            helper.assertTrue(crafted.is(item(ME_CHAMBER)), "wrong result " + crafted);
+            breakAndPlace(helper, crafted);
+            helper.assertTrue(machineSlot(helper).getStack().is(Items.IRON_ORE) && machineSlot(helper).getCount() == 7,
+                    "machine inventory was lost");
+            helper.assertTrue(tile(helper).getEnergyContainers(null).getFirst().getEnergy() == 1_234, "energy was lost");
+            helper.assertTrue(queued(helper) == 1, "queued inputs were lost");
+            helper.assertTrue(machine(helper).getAeOutputMode() == AeOutputMode.NONE, "output mode was lost");
+            helper.assertTrue(machine(helper).getPatternSlots().stream().filter(slot -> !slot.isEmpty()).count() == 1
+                    && ItemStack.matches(machine(helper).getPatternSlots().getFirst().getStack(), pattern),
+                    "patterns were lost or duplicated");
+        }).thenSucceed();
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 60)
+    public static void craftedUpgradeKeepsPlainMachineContents(GameTestHelper helper) {
+        place(helper, "mekanism:enrichment_chamber");
+        helper.startSequence().thenExecuteAfter(1, () -> {
+            machineSlot(helper).setStack(new ItemStack(Items.IRON_ORE, 7));
+            breakAndPlace(helper, craftUpgrade(helper, dropOf(helper)));
+            helper.assertTrue(machineSlot(helper).getStack().is(Items.IRON_ORE) && machineSlot(helper).getCount() == 7,
+                    "machine inventory was lost");
+        }).thenSucceed();
+    }
+
+    /** Every available ME machine needs an installation recipe that still survives the network codec. */
+    @GameTest(template = "empty_3x3x3")
+    public static void everyMachineHasAnInstallationRecipe(GameTestHelper helper) {
+        var registries = helper.getLevel().registryAccess();
+        var recipes = helper.getLevel().getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING).stream()
+                .filter(holder -> holder.value() instanceof MeInstallationRecipe).toList();
+        List<String> missing = new ArrayList<>();
+        for (var holder : ModBlocks.getMachineBlocks()) {
+            if (recipes.stream().noneMatch(recipe -> recipe.value().getResultItem(registries).is(holder.get().asItem()))) {
+                missing.add(holder.getId().getPath());
+            }
+        }
+        helper.assertTrue(missing.isEmpty(), "no recipe for " + missing);
+        for (var recipe : recipes) {
+            var buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(), registries);
+            Recipe.STREAM_CODEC.encode(buffer, recipe.value());
+            Recipe<?> decoded = Recipe.STREAM_CODEC.decode(buffer);
+            helper.assertTrue(decoded instanceof MeInstallationRecipe && ItemStack.matches(
+                    decoded.getResultItem(registries), recipe.value().getResultItem(registries)), recipe.id() + " changed");
+        }
+        helper.succeed();
+    }
+
+    private static ItemStack craftUpgrade(GameTestHelper helper, ItemStack machine) {
+        CraftingInput input = CraftingInput.of(2, 1, List.of(machine, new ItemStack(item("mekenergistics:me_factory_installer"))));
+        return helper.getLevel().getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel())
+                .orElseThrow().value().assemble(input, helper.getLevel().registryAccess());
     }
 
     // ---- block behaviour shared with Mekanism's own machines

@@ -2,17 +2,13 @@ package com.beipuo.mekenergistics.blockentity.machine.chemical;
 
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 
-
-import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
+import com.beipuo.mekenergistics.blockentity.api.MeNativeRecipeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MePatternIoVariant;
-import com.beipuo.mekenergistics.blockentity.api.MeSmartCableConnection;
 
 import com.beipuo.mekenergistics.blockentity.support.MeRecipeMachineAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.io.MeMachineIoAdapter;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
-import appeng.api.networking.crafting.ICraftingProvider;
-import appeng.api.networking.security.IActionHost;
 import appeng.api.util.AECableType;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
 import com.beipuo.mekenergistics.mixin.TileEntityRotaryCondensentratorAccessor;
@@ -21,16 +17,13 @@ import mekanism.api.IContentsListener;
 import mekanism.common.capabilities.holder.energy.EnergyContainerHelper;
 import mekanism.common.capabilities.holder.energy.IEnergyContainerHolder;
 import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
-import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.tile.machine.TileEntityRotaryCondensentrator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
 
-public class MeRotaryCondensentratorBlockEntity extends TileEntityRotaryCondensentrator implements ICraftingProvider, MeSmartCableConnection, IActionHost, MeAeMachine, MePatternIoVariant {
+public class MeRotaryCondensentratorBlockEntity extends TileEntityRotaryCondensentrator implements MeNativeRecipeMachine, MePatternIoVariant {
     @Override
     public AECableType getCableConnectionType(Direction dir) {
         return AECableType.SMART;
@@ -95,11 +88,5 @@ public class MeRotaryCondensentratorBlockEntity extends TileEntityRotaryCondense
     @Override public AeOutputMode getAeOutputMode() { return this.aeOutputMode; }
     @Override public void cycleAeOutputMode() { this.aeOutputMode = this.aeOutputMode.next(); setChanged(); }
     @Override public Object getPatternIoVariant() { return getMode(); }
-    @Override public void clearRemoved() { super.clearRemoved(); getRecipeAeSupport().createOnFirstTick(); }
-    @Override public void setRemoved() { getRecipeAeSupport().destroyNode(); super.setRemoved(); }
-    @Override public void onChunkUnloaded() { getRecipeAeSupport().destroyNode(); super.onChunkUnloaded(); }
-    @Override public void addContainerTrackers(MekanismContainer container) { super.addContainerTrackers(container); getRecipeAeSupport().addAeTrackers(container, this::getAeOutputMode, mode -> this.aeOutputMode = mode, false); }
-    @Override public void saveAdditional(CompoundTag tag, HolderLookup.@NotNull Provider registries) { super.saveAdditional(tag, registries); getRecipeAeSupport().saveAeState(tag, registries, this.aeOutputMode); }
-    @Override public void loadAdditional(CompoundTag tag, HolderLookup.@NotNull Provider registries) { super.loadAdditional(tag, registries); this.aeOutputMode = getRecipeAeSupport().loadAeState(tag, registries); }
+    @Override public void restoreAeOutputMode(AeOutputMode mode) { this.aeOutputMode = mode; }
 }
-

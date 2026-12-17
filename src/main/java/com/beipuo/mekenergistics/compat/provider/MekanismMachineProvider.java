@@ -2,7 +2,6 @@ package com.beipuo.mekenergistics.compat.provider;
 
 import appeng.api.networking.IInWorldGridNodeHost;
 import com.beipuo.mekenergistics.block.attribute.MeUpgradeableAttribute;
-import com.beipuo.mekenergistics.blockentity.MeMekanismMachineBlockEntity;
 import com.beipuo.mekenergistics.blockentity.factory.MeCombiningFactoryBlockEntity;
 import com.beipuo.mekenergistics.blockentity.factory.MeItemStackChemicalToItemStackFactoryBlockEntity;
 import com.beipuo.mekenergistics.blockentity.factory.MeItemStackToItemStackFactoryBlockEntity;
@@ -28,16 +27,6 @@ import com.beipuo.mekenergistics.blockentity.machine.process.MeFormulaicAssembli
 import com.beipuo.mekenergistics.blockentity.machine.process.MeMetallurgicInfuserBlockEntity;
 import com.beipuo.mekenergistics.blockentity.machine.process.MePaintingMachineBlockEntity;
 import com.beipuo.mekenergistics.blockentity.machine.process.MePrecisionSawmillBlockEntity;
-import com.beipuo.mekenergistics.blockentity.machine.utility.MeDigitalMinerBlockEntity;
-import com.beipuo.mekenergistics.blockentity.machine.utility.MeDimensionalStabilizerBlockEntity;
-import com.beipuo.mekenergistics.blockentity.machine.utility.MeElectricPumpBlockEntity;
-import com.beipuo.mekenergistics.blockentity.machine.utility.MeFluidicPlenisherBlockEntity;
-import com.beipuo.mekenergistics.blockentity.machine.utility.MeLogisticalSorterBlockEntity;
-import com.beipuo.mekenergistics.blockentity.machine.utility.MeModificationStationBlockEntity;
-import com.beipuo.mekenergistics.blockentity.machine.utility.MeOredictionificatorBlockEntity;
-import com.beipuo.mekenergistics.blockentity.machine.utility.MeResistiveHeaterBlockEntity;
-import com.beipuo.mekenergistics.blockentity.machine.utility.MeSeismicVibratorBlockEntity;
-import com.beipuo.mekenergistics.blockentity.machine.utility.MeTeleporterBlockEntity;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineCatalog;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineFamily;
@@ -120,16 +109,6 @@ public final class MekanismMachineProvider extends AbstractCompatMachineProvider
             case PIGMENT_EXTRACTOR -> registrar.register(machine, MePigmentExtractorBlockEntity::new);
             case PIGMENT_MIXER -> registrar.register(machine, MePigmentMixerBlockEntity::new);
             case PAINTING_MACHINE -> registrar.register(machine, MePaintingMachineBlockEntity::new);
-            case ELECTRIC_PUMP -> registrar.register(machine, MeElectricPumpBlockEntity::new);
-            case FLUIDIC_PLENISHER -> registrar.register(machine, MeFluidicPlenisherBlockEntity::new);
-            case RESISTIVE_HEATER -> registrar.register(machine, MeResistiveHeaterBlockEntity::new);
-            case SEISMIC_VIBRATOR -> registrar.register(machine, MeSeismicVibratorBlockEntity::new);
-            case TELEPORTER -> registrar.register(machine, MeTeleporterBlockEntity::new);
-            case OREDICTIONIFICATOR -> registrar.register(machine, MeOredictionificatorBlockEntity::new);
-            case MODIFICATION_STATION -> registrar.register(machine, MeModificationStationBlockEntity::new);
-            case DIGITAL_MINER -> registrar.register(machine, MeDigitalMinerBlockEntity::new);
-            case LOGISTICAL_SORTER -> registrar.register(machine, MeLogisticalSorterBlockEntity::new);
-            case DIMENSIONAL_STABILIZER -> registrar.register(machine, MeDimensionalStabilizerBlockEntity::new);
             default -> {
                 if (machine.slotLayout() == MeMekanismMachine.SlotLayout.SINGLE_ITEM && machine.hasRecipeLogic()) {
                     yield registrar.register(machine, MeElectricMachineBlockEntity::new);
@@ -137,7 +116,7 @@ public final class MekanismMachineProvider extends AbstractCompatMachineProvider
                 if (machine.hasAdvancedChemicalInput()) {
                     yield registrar.register(machine, MeAdvancedElectricMachineBlockEntity::new);
                 }
-                yield registrar.register(machine, MeMekanismMachineBlockEntity::new);
+                throw new IllegalArgumentException("No block entity for ME machine " + machine.name());
             }
         };
     }

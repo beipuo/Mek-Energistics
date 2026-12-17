@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_thermalizer"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "evolvedmekanism:thermalizer"

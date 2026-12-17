@@ -6,7 +6,6 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.upgrade.MeMachineMode;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import mekanism.api.IContentsListener;
@@ -28,14 +27,12 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
     }
 
     public void addAeTrackers(MekanismContainer container, Supplier<AeOutputMode> outputModeSupplier,
-            Consumer<AeOutputMode> outputModeSetter, boolean trackSmartPatternMultiplication) {
+            Consumer<AeOutputMode> outputModeSetter) {
         container.track(SyncableBoolean.create(this.owner::hasPassiveCraftingUpgrade,
                 this::setClientPassiveCraftingEnabled));
         container.track(SyncableBoolean.create(this::isInterfaceMode, this::setClientInterfaceMode));
         container.track(SyncableInt.create(() -> outputModeSupplier.get().ordinal(), mode -> outputModeSetter.accept(AeOutputMode.byId(mode))));
-        if (trackSmartPatternMultiplication) {
-            container.track(SyncableBoolean.create(this.owner::isSmartPatternMultiplicationEnabled, this.owner::setSmartPatternMultiplicationEnabled));
-        }
+        container.track(SyncableBoolean.create(this.owner::isSmartPatternMultiplicationEnabled, this.owner::setSmartPatternMultiplicationEnabled));
         container.track(SyncableBoolean.create(this::isVisibleInPatternAccessTerminal, this::setVisibleInPatternAccessTerminal));
         container.track(SyncableInt.create(() -> getPassiveCraftingSettings().intervalTicks(), value -> getPassiveCraftingSettings().set(value, getPassiveCraftingSettings().multiplier())));
         container.track(SyncableLong.create(() -> getPassiveCraftingSettings().multiplier(), value -> getPassiveCraftingSettings().set(getPassiveCraftingSettings().intervalTicks(), value)));
@@ -123,5 +120,4 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
         AbstractMeAeSupport<?> support = aeMachine.getRecipeAeSupport();
         return support.actionSource;
     }
-
 }

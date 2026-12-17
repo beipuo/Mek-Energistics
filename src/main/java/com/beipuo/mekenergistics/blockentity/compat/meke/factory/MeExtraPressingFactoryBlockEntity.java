@@ -12,10 +12,7 @@ import java.util.List;
 import mekanism.api.IContentsListener;
 import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
-import mekanism.common.inventory.container.MekanismContainer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
@@ -83,12 +80,6 @@ public class MeExtraPressingFactoryBlockEntity extends TileEntityExtraPressingFa
     }
 
     @Override
-    public void addContainerTrackers(MekanismContainer container) {
-        super.addContainerTrackers(container);
-        addAeOutputModeTracker(container);
-    }
-
-    @Override
     public mekanism.api.recipes.cache.CachedRecipe<com.jerry.mekmm.api.recipes.TripleItemToItemRecipe>
             createNewCachedRecipe(@NotNull com.jerry.mekmm.api.recipes.TripleItemToItemRecipe recipe, int cacheIndex) {
         return MeFactoryAeSupport.withAeRecipeEnergy(this, getEnergyContainer(),
@@ -98,35 +89,5 @@ public class MeExtraPressingFactoryBlockEntity extends TileEntityExtraPressingFa
     @Override
     protected boolean onUpdateServer() {
         return getAeSupport().processPatternIo(super.onUpdateServer());
-    }
-
-    @Override
-    public void clearRemoved() {
-        super.clearRemoved();
-        getAeSupport().createNodeOnFirstTick(this);
-    }
-
-    @Override
-    public void setRemoved() {
-        getAeSupport().destroy();
-        super.setRemoved();
-    }
-
-    @Override
-    public void onChunkUnloaded() {
-        getAeSupport().destroy();
-        super.onChunkUnloaded();
-    }
-
-    @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        getAeSupport().saveAll(tag, registries);
-    }
-
-    @Override
-    public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        getAeSupport().loadAll(tag, registries);
     }
 }

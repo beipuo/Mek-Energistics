@@ -5,13 +5,11 @@ import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IManagedGridNode;
-import appeng.me.helpers.IGridConnectedBlockEntity;
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.MeFactoryAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.MeOwnerHelper;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
-import com.beipuo.mekenergistics.upgrade.MeMachineMode;
 import java.util.List;
 import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.inventory.container.sync.SyncableInt;
@@ -21,7 +19,27 @@ import mekanism.common.lib.transmitter.TransmissionType;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 
-public interface MeFactoryAeMachine extends MeAeMachine {
+public interface MeFactoryAeMachine extends MeNativeMachine {
+    @Override
+    default void attachNativeMeNode() {
+        getAeSupport().createNodeOnFirstTick(getAeOwnerTile());
+    }
+
+    @Override
+    default void trackNativeMeState(MekanismContainer container) {
+        addAeOutputModeTracker(container);
+    }
+
+    @Override
+    default void saveNativeMeState(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        getAeSupport().saveAll(tag, registries);
+    }
+
+    @Override
+    default void loadNativeMeState(net.minecraft.nbt.CompoundTag tag, net.minecraft.core.HolderLookup.Provider registries) {
+        getAeSupport().loadAll(tag, registries);
+    }
+
     MeFactoryAeSupport getAeSupport();
 
     @Override

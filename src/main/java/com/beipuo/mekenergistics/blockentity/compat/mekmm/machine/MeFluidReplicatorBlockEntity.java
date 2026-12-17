@@ -1,11 +1,8 @@
 package com.beipuo.mekenergistics.blockentity.compat.mekmm.machine;
 
-import appeng.api.networking.crafting.ICraftingProvider;
-import appeng.api.networking.security.IActionHost;
 import appeng.api.util.AECableType;
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
-import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeSmartCableConnection;
+import com.beipuo.mekenergistics.blockentity.api.MeNativeRecipeMachine;
 import com.beipuo.mekenergistics.blockentity.support.MeRecipeMachineAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputPort;
 import com.beipuo.mekenergistics.blockentity.support.io.MeMachineIoAdapter;
@@ -21,18 +18,15 @@ import mekanism.common.capabilities.holder.energy.EnergyContainerHelper;
 import mekanism.common.capabilities.holder.energy.IEnergyContainerHolder;
 import mekanism.common.capabilities.holder.fluid.IFluidTankHolder;
 import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
-import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.inventory.slot.chemical.ChemicalInventorySlot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
 
 /** AE adapter for the MEKMM fluid + UU chemical replicator. */
 public class MeFluidReplicatorBlockEntity extends TileEntityFluidReplicator
-        implements ICraftingProvider, MeSmartCableConnection, IActionHost, MeAeMachine {
+        implements MeNativeRecipeMachine {
     @Override
     public AECableType getCableConnectionType(Direction dir) {
         return AECableType.SMART;
@@ -117,10 +111,5 @@ public class MeFluidReplicatorBlockEntity extends TileEntityFluidReplicator
     @Override public appeng.api.networking.IManagedGridNode getMainNode() { return support().getMainNode(); }
     @Override public AeOutputMode getAeOutputMode() { return outputMode; }
     @Override public void cycleAeOutputMode() { outputMode = outputMode.next(); setChanged(); }
-    @Override public void clearRemoved() { super.clearRemoved(); support().createOnFirstTick(); }
-    @Override public void setRemoved() { support().destroyNode(); super.setRemoved(); }
-    @Override public void onChunkUnloaded() { support().destroyNode(); super.onChunkUnloaded(); }
-    @Override public void addContainerTrackers(MekanismContainer container) { super.addContainerTrackers(container); support().addAeTrackers(container, this::getAeOutputMode, mode -> outputMode = mode, false); }
-    @Override public void saveAdditional(CompoundTag tag, HolderLookup.@NotNull Provider registries) { super.saveAdditional(tag, registries); support().saveAeState(tag, registries, outputMode); }
-    @Override public void loadAdditional(CompoundTag tag, HolderLookup.@NotNull Provider registries) { super.loadAdditional(tag, registries); outputMode = support().loadAeState(tag, registries); }
+    @Override public void restoreAeOutputMode(AeOutputMode mode) { this.outputMode = mode; }
 }

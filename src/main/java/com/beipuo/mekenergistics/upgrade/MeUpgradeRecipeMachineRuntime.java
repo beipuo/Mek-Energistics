@@ -199,7 +199,7 @@ public final class MeUpgradeRecipeMachineRuntime {
             return;
         }
         container.track(SyncableBoolean.create(() -> installed(true), this.state::acceptClientActive));
-        this.support.addAeTrackers(container, this::outputMode, mode -> this.outputMode = mode, true);
+        this.support.addAeTrackers(container, this::outputMode, mode -> this.outputMode = mode);
     }
 
     public void save(CompoundTag tag, HolderLookup.Provider registries) {
