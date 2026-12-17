@@ -1,11 +1,14 @@
 package com.beipuo.mekenergistics.blockentity.support;
 
 import com.beipuo.mekenergistics.block.MeMekanismMachineBlock;
+import static com.beipuo.mekenergistics.config.MekEnergisticsConfig.PATTERN_SLOTS_PER_PAGE;
+
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import java.util.List;
+import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.common.tile.base.TileEntityMekanism;
 import mekanism.common.tile.base.TileEntityUpdateable;
@@ -120,6 +123,21 @@ public final class MePatternSlotTransfer {
         BlockItem.setBlockEntityData(stack, tile.getType(), blockEntityData);
     }
 
+    /**
+     * Stores the ME state of an upgraded third-party machine as ordinary block entity data, which
+     * vanilla loads back through the machine's own {@code loadAdditional} when the item is placed.
+     */
+    public static void saveUpgradeStateToItemStack(BlockEntity tile, HolderLookup.Provider registries, ItemStack stack) {
+        if (isNativeMeMachine(tile) || !(tile instanceof MeUpgradeableMachine machine) || !machine.isMeUpgradeTarget()
+                || !machine.isMeUpgradeActive() && !machine.getRecipeAeSupport().holdsBufferedItems()) {
+            return;
+        }
+        CustomData existing = stack.get(DataComponents.BLOCK_ENTITY_DATA);
+        CompoundTag data = existing == null ? new CompoundTag() : existing.copyTag();
+        machine.saveMeState(data, registries);
+        BlockItem.setBlockEntityData(stack, tile.getType(), data);
+    }
+
     public static void loadFromItemStack(BlockEntity tile, HolderLookup.Provider registries, ItemStack stack) {
         CustomData customData = stack.get(DataComponents.BLOCK_ENTITY_DATA);
         if (customData == null) {
@@ -136,6 +154,36 @@ public final class MePatternSlotTransfer {
         }
         load(tile, registries, transferData.getCompound(TAG_ITEM_PATTERN_SLOTS));
         loadMeState(tile, registries, transferData.getCompound(TAG_ITEM_ME_STATE));
+    }
+
+    /** The machine's own slots: pattern slots are always appended after them. */
+    public static List<IInventorySlot> machineSlots(BlockEntity tile, List<IInventorySlot> slots) {
+        List<BasicInventorySlot> patternSlots = getPatternSlots(tile);
+        if (patternSlots == null || patternSlots.isEmpty() || slots.size() <= patternSlots.size()
+                || slots.get(slots.size() - 1) != patternSlots.get(patternSlots.size() - 1)) {
+            return slots;
+        }
+        return slots.subList(0, slots.size() - patternSlots.size());
+    }
+
+    /**
+     * Restores an item's stored inventory when the tile has a different number of pattern slots than
+     * it had when it was broken: {@code patternPages} was changed, or the item predates this mod.
+     */
+    public static void restoreResizedInventory(BlockEntity tile, List<IInventorySlot> slots, List<ItemStack> stored) {
+        int machineSlots = machineSlots(tile, slots).size();
+        if (stored.size() == slots.size() || machineSlots == slots.size() || stored.size() < machineSlots
+                || (stored.size() - machineSlots) % PATTERN_SLOTS_PER_PAGE != 0) {
+            return;
+        }
+        for (int i = 0; i < Math.min(stored.size(), slots.size()); i++) {
+            ItemStack stack = stored.get(i).copy();
+            if (slots.get(i) instanceof BasicInventorySlot basicSlot) {
+                basicSlot.setStackUnchecked(stack);
+            } else {
+                slots.get(i).setStack(stack);
+            }
+        }
     }
 
     public static void dropAndClear(Level level, BlockPos pos, BlockEntity tile) {
@@ -167,9 +215,6 @@ public final class MePatternSlotTransfer {
     @Nullable
     private static List<BasicInventorySlot> getPatternSlots(BlockEntity tile) {
         if (tile instanceof MeAeMachine machine) {
-            return machine.getPatternSlots();
-        }
-        if (tile instanceof MeFactoryAeMachine machine) {
             return machine.getPatternSlots();
         }
         return null;

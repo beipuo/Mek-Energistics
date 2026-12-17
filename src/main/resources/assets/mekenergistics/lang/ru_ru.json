@@ -878,6 +878,7 @@
   "message.mekenergistics.upgrade_uninstall_failed.guards": "Нельзя снять: очистите инвентарь шаблонов и сначала снимите улучшение пассивного крафта",
   "message.mekenergistics.installer.no_permission": "Здесь нельзя изменять блоки.",
   "message.mekenergistics.installer.in_use": "Перед улучшением закройте интерфейс этой машины (у всех игроков).",
+  "message.mekenergistics.installer.radioactive": "Перед улучшением удалите радиоактивное содержимое машины.",
   "message.mekenergistics.installer.no_upgrade_data": "Эту машину нельзя улучшить в текущем состоянии.",
   "message.mekenergistics.installer.obstructed": "Вокруг машины недостаточно места для улучшенного блока.",
   "message.mekenergistics.installer.failed": "Улучшение не удалось, исходная машина восстановлена. Подробности в журнале сервера.",

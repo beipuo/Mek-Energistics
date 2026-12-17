@@ -38,7 +38,7 @@ public final class MeUpgradeDataMigration {
         }
         MeUpgradeData canonical = MeUpgradePersistence.load(tag);
         if (!canonical.isEmpty()) {
-            return new MeUpgradeMigrationResult(canonical, false, stripClaimed(tag, false));
+            return new MeUpgradeMigrationResult(canonical, false);
         }
 
         Map<MeUpgradeType, Integer> counts = new LinkedHashMap<>();
@@ -63,8 +63,7 @@ public final class MeUpgradeDataMigration {
                 }
             }
         }
-        return new MeUpgradeMigrationResult(new MeUpgradeData(counts, preserved), migrated,
-                stripClaimed(tag, true));
+        return new MeUpgradeMigrationResult(new MeUpgradeData(counts, preserved), migrated);
     }
 
     /**
@@ -123,9 +122,8 @@ public final class MeUpgradeDataMigration {
     }
 
     /** Result of a migration pass. */
-    public record MeUpgradeMigrationResult(MeUpgradeData data, boolean migratedFromLegacy,
-            CompoundTag externalUpgrades) {
+    public record MeUpgradeMigrationResult(MeUpgradeData data, boolean migratedFromLegacy) {
         public static final MeUpgradeMigrationResult NONE =
-                new MeUpgradeMigrationResult(MeUpgradeData.EMPTY, false, new CompoundTag());
+                new MeUpgradeMigrationResult(MeUpgradeData.EMPTY, false);
     }
 }

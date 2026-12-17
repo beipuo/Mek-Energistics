@@ -45,12 +45,7 @@ final class MeMekmmItemChemicalMachineSupport<TILE extends TileEntityMekanism & 
 
     IInventorySlotHolder withPatternSlots(IInventorySlotHolder original) {
         captureSlots(original);
-        MeRecipeMachineAeSupport<TILE> support = aeSupport();
-        return side -> {
-            List<IInventorySlot> slots = new ArrayList<>(original.getInventorySlots(side));
-            slots.addAll(support.getPatternSlots());
-            return slots;
-        };
+        return aeSupport().withPatternSlots(original);
     }
 
     MeRecipeMachineAeSupport<TILE> aeSupport() {

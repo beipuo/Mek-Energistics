@@ -878,6 +878,7 @@
   "message.mekenergistics.upgrade_uninstall_failed.guards": "Cannot uninstall: clear the pattern inventory and uninstall the passive crafting upgrade first",
   "message.mekenergistics.installer.no_permission": "You cannot modify blocks here.",
   "message.mekenergistics.installer.in_use": "Close this machine's GUI (for all players) before upgrading it.",
+  "message.mekenergistics.installer.radioactive": "Empty the radioactive contents before upgrading this machine.",
   "message.mekenergistics.installer.no_upgrade_data": "This machine cannot be upgraded in its current state.",
   "message.mekenergistics.installer.obstructed": "Not enough free space around the machine for the upgraded block.",
   "message.mekenergistics.installer.failed": "Upgrade failed; the original machine was restored. See the server log for details.",

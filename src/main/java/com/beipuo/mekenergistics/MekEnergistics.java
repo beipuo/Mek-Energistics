@@ -5,6 +5,7 @@ import com.beipuo.mekenergistics.registry.ModBlocks;
 import com.beipuo.mekenergistics.registry.ModDataComponents;
 import com.beipuo.mekenergistics.registry.ModCreativeTabs;
 import com.beipuo.mekenergistics.registry.ModItems;
+import com.beipuo.mekenergistics.registry.ModLootModifiers;
 import com.beipuo.mekenergistics.registry.ModMenuTypes;
 import com.beipuo.mekenergistics.config.MekEnergisticsConfig;
 import com.beipuo.mekenergistics.network.ModNetwork;
@@ -28,6 +29,7 @@ public final class MekEnergistics {
         ModMenuTypes.register(modEventBus);
         ModBlockEntities.register(modEventBus);
         ModDataComponents.register(modEventBus);
+        ModLootModifiers.register(modEventBus);
         modEventBus.addListener(ModNetwork::register);
         modEventBus.addListener(MeUpgradeSupportRegistrar::onCommonSetup);
 

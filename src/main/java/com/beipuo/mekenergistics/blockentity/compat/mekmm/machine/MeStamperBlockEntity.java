@@ -13,7 +13,6 @@ import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
 import com.beipuo.mekenergistics.blockentity.api.MeSmartCableConnection;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
 import com.jerry.mekmm.common.tile.machine.TileEntityStamper;
-import java.util.ArrayList;
 import java.util.List;
 import mekanism.api.IContentsListener;
 import mekanism.api.inventory.IInventorySlot;
@@ -58,11 +57,7 @@ public class MeStamperBlockEntity extends TileEntityStamper implements ICrafting
     protected IInventorySlotHolder getInitialInventory(IContentsListener listener, IContentsListener recipeCacheListener, IContentsListener recipeCacheUnpauseListener) {
         IInventorySlotHolder original = super.getInitialInventory(listener, recipeCacheListener, recipeCacheUnpauseListener);
         captureSlots(original);
-        return side -> {
-            List<IInventorySlot> slots = new ArrayList<>(original.getInventorySlots(side));
-            slots.addAll(getRecipeAeSupport().getPatternSlots());
-            return slots;
-        };
+        return getRecipeAeSupport().withPatternSlots(original);
     }
 
     private void captureSlots(IInventorySlotHolder original) {

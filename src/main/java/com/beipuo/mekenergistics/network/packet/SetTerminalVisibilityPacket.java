@@ -3,7 +3,6 @@ package com.beipuo.mekenergistics.network.packet;
 import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeAeSupportOwner;
-import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -34,8 +33,6 @@ public record SetTerminalVisibilityPacket(BlockPos pos, boolean visible) impleme
             }
             ServerPacketTarget.find(player, this.pos, MeAeSupportOwner.class).ifPresent(owner -> {
                 if (owner instanceof MeAeMachine machine) {
-                    machine.setVisibleInPatternAccessTerminal(this.visible);
-                } else if (owner instanceof MeFactoryAeMachine machine) {
                     machine.setVisibleInPatternAccessTerminal(this.visible);
                 }
             });

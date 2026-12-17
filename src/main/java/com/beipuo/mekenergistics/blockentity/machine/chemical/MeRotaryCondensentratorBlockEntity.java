@@ -4,6 +4,7 @@ import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 
 
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
+import com.beipuo.mekenergistics.blockentity.api.MePatternIoVariant;
 import com.beipuo.mekenergistics.blockentity.api.MeSmartCableConnection;
 
 import com.beipuo.mekenergistics.blockentity.support.MeRecipeMachineAeSupport;
@@ -29,7 +30,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
 
-public class MeRotaryCondensentratorBlockEntity extends TileEntityRotaryCondensentrator implements ICraftingProvider, MeSmartCableConnection, IActionHost, MeAeMachine {
+public class MeRotaryCondensentratorBlockEntity extends TileEntityRotaryCondensentrator implements ICraftingProvider, MeSmartCableConnection, IActionHost, MeAeMachine, MePatternIoVariant {
     @Override
     public AECableType getCableConnectionType(Direction dir) {
         return AECableType.SMART;
@@ -93,7 +94,7 @@ public class MeRotaryCondensentratorBlockEntity extends TileEntityRotaryCondense
     public appeng.api.networking.IManagedGridNode getMainNode() { return getRecipeAeSupport().getMainNode(); }
     @Override public AeOutputMode getAeOutputMode() { return this.aeOutputMode; }
     @Override public void cycleAeOutputMode() { this.aeOutputMode = this.aeOutputMode.next(); setChanged(); }
-    @Override public void nextMode() { super.nextMode(); getRecipeAeSupport().invalidatePatternIoCache(); }
+    @Override public Object getPatternIoVariant() { return getMode(); }
     @Override public void clearRemoved() { super.clearRemoved(); getRecipeAeSupport().createOnFirstTick(); }
     @Override public void setRemoved() { getRecipeAeSupport().destroyNode(); super.setRemoved(); }
     @Override public void onChunkUnloaded() { getRecipeAeSupport().destroyNode(); super.onChunkUnloaded(); }

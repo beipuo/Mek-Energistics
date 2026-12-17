@@ -4,13 +4,13 @@ import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
-import com.beipuo.mekenergistics.blockentity.support.io.MeInputPort;
 import com.beipuo.mekenergistics.blockentity.support.io.MeMachineIoAdapter;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineCatalog;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeContainer;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeMachineProfile;
+import com.beipuo.mekenergistics.upgrade.MeUpgradeProfileCache;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeRecipeMachineRuntime;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwner;
 import com.jerry.mekmm.api.recipes.PlantingRecipe;
@@ -106,8 +106,21 @@ public abstract class MekmmComplexRecipeMachineMeUpgradeMixin implements MeUpgra
         }).orElse(null);
     }
 
+    /** Memoized upgrade profile; deliberately no initializer (see MeUpgradeProfileCache). */
+    @Unique
+    private MeUpgradeProfileCache mekenergistics$profileCache;
+
     @Override
     public MeUpgradeMachineProfile<?> getMeUpgradeProfile() {
+        if (this.mekenergistics$profileCache == null) {
+            this.mekenergistics$profileCache = new MeUpgradeProfileCache();
+        }
+        return this.mekenergistics$profileCache.get(
+                mekenergistics$tile(), this::mekenergistics$createProfile, true);
+    }
+
+    @Unique
+    private MeUpgradeMachineProfile<?> mekenergistics$createProfile() {
         MeMekanismMachine machine = mekenergistics$machine();
         if (machine == null) return null;
         return new MeUpgradeMachineProfile<>(candidate -> candidate == mekenergistics$tile(),
@@ -168,7 +181,7 @@ public abstract class MekmmComplexRecipeMachineMeUpgradeMixin implements MeUpgra
         return mekenergistics$list(this.mekenergistics$itemOutputs).stream().map(MeMachineIoAdapter::itemOutput).toList();
     }
 
-    @Override public boolean isMeUpgradeTarget() { return mekenergistics$machine() != null; }
+    @Override public boolean isMeUpgradeTarget() { return getMeUpgradeProfile() != null; }
     @Override public boolean isMeUpgradeActive() { return mekenergistics$runtime().active(isMeUpgradeTarget()); }
     @Override public AbstractMeAeSupport<?> getRecipeAeSupport() { return mekenergistics$runtime().support(); }
     @Override public MeInputLayout getPatternInputLayout() { return mekenergistics$inputLayout(mekenergistics$machine()); }

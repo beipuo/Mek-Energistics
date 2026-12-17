@@ -2,7 +2,6 @@ package com.beipuo.mekenergistics.item;
 
 import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
 import com.beipuo.mekenergistics.blockentity.support.MeOwnerHelper;
 import com.beipuo.mekenergistics.blockentity.support.MePatternSlotTransfer;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
@@ -109,6 +108,11 @@ public final class MeInstallerUpgradeHandler {
             feedback(player, "in_use");
             return InteractionResult.FAIL;
         }
+        if (oldTile instanceof TileEntityMekanism tileMek && tileMek.getRadiationScale() > 0) {
+            // Replacing the block would release the stored waste into the area.
+            feedback(player, "radioactive");
+            return InteractionResult.FAIL;
+        }
         IUpgradeData upgradeData = null;
         boolean copyComponents = oldTile instanceof TileEntityMekanism;
         if (oldTile instanceof ITierUpgradable tierUpgradable) {
@@ -167,8 +171,6 @@ public final class MeInstallerUpgradeHandler {
             if (player instanceof ServerPlayer serverPlayer && MeOwnerHelper.mayClaimOwnership(upgradedTile, serverPlayer)) {
                 if (upgradedTile instanceof MeAeMachine machine) {
                     machine.setOwner(serverPlayer);
-                } else if (upgradedTile instanceof MeFactoryAeMachine machine) {
-                    machine.setOwner(serverPlayer);
                 } else {
                     MeOwnerHelper.claimMekanismOwnerIfMissing(upgradedTile, serverPlayer);
                 }
@@ -222,8 +224,6 @@ public final class MeInstallerUpgradeHandler {
     private static void refreshMeLifecycle(TileEntityMekanism upgradedTile) {
         if (upgradedTile instanceof MeAeMachine machine) {
             machine.getRecipeAeSupport().refreshAfterWorldMutation();
-        } else if (upgradedTile instanceof MeFactoryAeMachine machine) {
-            machine.getAeSupport().refreshAfterWorldMutation();
         }
     }
 

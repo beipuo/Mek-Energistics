@@ -878,6 +878,7 @@
   "message.mekenergistics.upgrade_uninstall_failed.guards": "无法卸载：请先清空样板库存并卸载被动合成升级",
   "message.mekenergistics.installer.no_permission": "你无法在此处修改方块。",
   "message.mekenergistics.installer.in_use": "升级前请先让所有玩家关闭该机器的界面。",
+  "message.mekenergistics.installer.radioactive": "升级前请先清空该机器中的放射性物质。",
   "message.mekenergistics.installer.no_upgrade_data": "该机器在当前状态下无法升级。",
   "message.mekenergistics.installer.obstructed": "机器周围没有足够的空间放置升级后的方块。",
   "message.mekenergistics.installer.failed": "升级失败，已恢复原机器。详情请查看服务器日志。",

@@ -21,6 +21,7 @@ import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MePatternIoOwner;
+import com.beipuo.mekenergistics.blockentity.api.MePatternIoVariant;
 import com.beipuo.mekenergistics.blockentity.slot.MePatternInventorySlot;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputPort;
@@ -35,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
@@ -140,12 +142,19 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
      * data, NBT load, client sync). Comparing one reference per lookup keeps the cache honest.
      */
     private AeOutputMode cachedIoMode;
+    private Object cachedIoVariant;
     private Boolean lastPatternBusy;
     private final OutputRetry outputRetry = new OutputRetry();
     /** Game time since which queued inputs were refused by an empty machine; -1 while that is not the case. */
     private long refusedWhileEmptySince = -1;
 
     private void invalidateIoCacheIfModeChanged() {
+        Object variant = this.ownerTile instanceof MePatternIoVariant owner ? owner.getPatternIoVariant() : null;
+        if (!Objects.equals(variant, this.cachedIoVariant)) {
+            this.cachedIoVariant = variant;
+            this.cachedInputLayout = null;
+            this.cachedOutputPorts = null;
+        }
         if (this.owner instanceof MeAeMachine aeMachine) {
             AeOutputMode mode = aeMachine.getAeOutputMode();
             if (mode != this.cachedIoMode) {
@@ -655,6 +664,12 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     }
 
     /** True when uninstalling the interface upgrade cannot orphan stocked or buffered items. */
+    /** Items held outside the machine's own inventory, which a plain block drop would not carry. */
+    final boolean holdsBufferedItems() {
+        return this.smartPatternMultiplication.hasPendingWork() || !this.interfaceStock.isEmpty()
+                || this.passiveCraftingSettings.hasRecoverableRemainders() || !this.hiddenPatternSlotTags.isEmpty();
+    }
+
     public final boolean canRemoveInterfaceUpgrade() {
         return this.interfaceStock.isEmpty();
     }

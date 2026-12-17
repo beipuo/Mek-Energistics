@@ -63,6 +63,7 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
     private static final String EMEX_FACTORY = "io.github.masyumero.emextras.common.tile.factory.";
     private static final String EMEX_MEKMM_FACTORY =
             "io.github.masyumero.emextras.common.integration.mekmm.tile.factory.";
+    private static final String MEKAF_UPGRADE = "com.jerry.mekaf.common.upgrade.";
     private static final String MEKAF_FACTORY = "com.jerry.mekaf.common.tile.factory.";
     private static final String MEKEX_MEKAF_FACTORY =
             "com.jerry.mekextras.common.integration.mekaf.tile.factory.";
@@ -80,6 +81,10 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
             "com.fish_dan_.data_energistics.common.crafting.trinity.dispatch.model.CraftingDispatchTargetAvailability";
     private static final String DATA_DISPATCH_TARGET =
             "com.fish_dan_.data_energistics.common.crafting.trinity.dispatch.model.CraftingDispatchTarget";
+    private static final String DATA_COUNTED_TARGET =
+            "com.fish_dan_.data_energistics.api.crafting.dispatch.CountedCraftingTarget";
+    private static final String DATA_COUNTED_ROUTING_MODE =
+            "com.fish_dan_.data_energistics.api.crafting.dispatch.CountedCraftingRoutingMode";
     private static final String OMNI_MOLECULAR_BATCH_PROVIDER =
             "com.atir.molecularmanipulator.integration.ae2.MolecularBatchCraftingProvider";
     private static final String OMNI_COMPUTATION_CORE =
@@ -88,6 +93,8 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
             "cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProvider";
     private static final String THUNDERBOLT_BATCH_PROVIDER =
             "com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider";
+    private static final String THUNDERBOLT_DISPATCH_MODE =
+            "com.moakiee.thunderbolt.api.crafting.batch.BatchDispatchMode";
 
     private static final Map<String, Gate> OPTIONAL_MIXINS = Map.ofEntries(
             Map.entry(".TileEntityAlloyerAccessor", Gate.mod("evolvedmekanism")),
@@ -107,8 +114,13 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
                     Gate.target("mekmm", MEKMM_FACTORY + "TileEntityMoreMachineFactory")),
             Map.entry(".MekmmFactoryMeUpgradeEnergyMixin",
                     Gate.target("mekmm", MEKMM_FACTORY + "TileEntityMoreMachineFactory")),
-            Map.entry(".MekmmItemToChemicalUpgradeDataMixin",
-                    Gate.target("mekmm", "com.jerry.mekaf.common.upgrade.ItemToChemicalUpgradeData")),
+            Map.entry(".MekmmChemicalUpgradeDataMixin",
+                    Gate.targets("mekmm", MEKAF_UPGRADE + "ChemicalToChemicalUpgradeData",
+                            MEKAF_UPGRADE + "ChemicalToItemUpgradeData", MEKAF_UPGRADE + "ItemToChemicalUpgradeData")),
+            Map.entry(".MekmmNutritionLiquifyingUpgradeDataMixin",
+                    Gate.target("mekmm", MEKAF_UPGRADE + "NutritionLiquifyingUpgradeData")),
+            Map.entry(".MekmmReactionUpgradeDataMixin",
+                    Gate.target("mekmm", MEKAF_UPGRADE + "PRCUpgradeData")),
             Map.entry(".MekExtrasMoreMachineFactoryMeUpgradeMixin",
                     Gate.target("mekanism_extras", MEKEX_MEKMM_FACTORY + "TileEntityExtraMoreMachineFactory")),
             Map.entry(".MekExtrasMoreMachineFactoryMeUpgradeEnergyMixin",
@@ -125,6 +137,9 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
                     List.of(
                             "io.github.masyumero.emextras.common.integration.mekmm.registries.EMExtraMoreMachineBlockTypes",
                             "io.github.masyumero.emextras.common.integration.mekmm.registries.EMExtraMoreMachineBlocks"))),
+            Map.entry(".EmExtrasTierAlloyingFactoryMeUpgradeMixin",
+                    Gate.target("emextras", EMEX_FACTORY + "TileEntityExtraAlloyingFactory",
+                            "evolvedmekanism")),
             Map.entry(".EmExtrasAlloyingFactoryAccessor",
                     Gate.target("emextras", EMEX_FACTORY + "TileEntityEMExtraAlloyingFactory")),
             Map.entry(".EmExtrasFactoryMeUpgradeMixin",
@@ -192,11 +207,11 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
             Map.entry(".dataenergistics.DataCountedCraftingProviderMixin",
                     Gate.targets("data_energistics", DATA_COUNTED_PROVIDER, DATA_COUNTED_ADMISSION,
                             DATA_COUNTED_PREPARATION, DATA_TARGET_AVAILABILITY, DATA_DISPATCH_TARGET,
-                            DATA_COUNTED_CAPACITY)),
+                            DATA_COUNTED_CAPACITY, DATA_COUNTED_TARGET, DATA_COUNTED_ROUTING_MODE)),
             Map.entry(".dataenergistics.DataCountedFactoryCraftingProviderMixin",
                     Gate.targets("data_energistics", DATA_COUNTED_PROVIDER, DATA_COUNTED_ADMISSION,
                             DATA_COUNTED_PREPARATION, DATA_TARGET_AVAILABILITY, DATA_DISPATCH_TARGET,
-                            DATA_COUNTED_CAPACITY)),
+                            DATA_COUNTED_CAPACITY, DATA_COUNTED_TARGET, DATA_COUNTED_ROUTING_MODE)),
             Map.entry(".omnisequence.OmniBatchCraftingProviderMixin",
                     Gate.targets("molecularmanipulator", OMNI_MOLECULAR_BATCH_PROVIDER, OMNI_COMPUTATION_CORE)),
             Map.entry(".omnisequence.OmniBatchFactoryCraftingProviderMixin",
@@ -206,9 +221,9 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
             Map.entry(".neoecoae.NeoEcoParallelCraftingProviderMixin",
                     Gate.targets("neoecoae", NEOECO_PARALLEL_PROVIDER)),
             Map.entry(".thunderbolt.ThunderboltBatchCraftingProviderMixin",
-                    Gate.target("thunderbolt", THUNDERBOLT_BATCH_PROVIDER)),
+                    Gate.targets("thunderbolt", THUNDERBOLT_BATCH_PROVIDER, THUNDERBOLT_DISPATCH_MODE)),
             Map.entry(".thunderbolt.ThunderboltBatchFactoryCraftingProviderMixin",
-                    Gate.target("thunderbolt", THUNDERBOLT_BATCH_PROVIDER)));
+                    Gate.targets("thunderbolt", THUNDERBOLT_BATCH_PROVIDER, THUNDERBOLT_DISPATCH_MODE)));
 
     @Override
     public void onLoad(String mixinPackage) {
