@@ -43,6 +43,7 @@ import java.util.function.BooleanSupplier;
 import mekanism.api.energy.IEnergyContainer;
 import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
 import mekanism.common.inventory.slot.BasicInventorySlot;
+import mekanism.common.inventory.slot.InputInventorySlot;
 import mekanism.common.tile.base.TileEntityMekanism;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.BlockPos;
@@ -386,6 +387,9 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             return false;
         }
         this.refusedWhileEmptySince = -1;
+        if (hasOccupiedInputSlot()) {
+            return false;
+        }
         List<AEKey> released = this.smartPatternMultiplication.releaseUnroutable(
                 oneCraft -> layout.maxAcceptedCopies(oneCraft) <= 0);
         if (released.isEmpty()) {
@@ -397,6 +401,13 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         this.owner.saveChanges();
         alertAeTicker();
         return true;
+    }
+
+    /** The layout covers the current mode only; a mode switch can hide an input slot that is still filled. */
+    private boolean hasOccupiedInputSlot() {
+        return this.ownerTile instanceof TileEntityMekanism machine
+                && MePatternSlotTransfer.machineSlots(machine, machine.getInventorySlots(null)).stream()
+                        .anyMatch(slot -> slot instanceof InputInventorySlot && !slot.isEmpty());
     }
 
     public final boolean hasPatternOutputBacklog(

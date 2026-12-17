@@ -8,6 +8,7 @@ import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.support.MePatternSlotTransfer;
+import com.beipuo.mekenergistics.item.MeTierInstallerItem;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwner;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeType;
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import mekanism.api.SerializationConstants;
 import mekanism.api.inventory.IInventorySlot;
 import mekanism.api.security.SecurityMode;
 import mekanism.common.attachments.containers.item.AttachedItems;
+import mekanism.common.inventory.slot.InputInventorySlot;
 import mekanism.common.registries.MekanismChemicals;
 import mekanism.common.registries.MekanismDataComponents;
 import mekanism.common.tile.base.TileEntityMekanism;
@@ -132,6 +134,20 @@ public final class MeRobustnessGameTests {
                 }).thenSucceed();
     }
 
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 320)
+    public static void modeSwitchDoesNotReleaseInputsBehindLeftovers(GameTestHelper helper) {
+        place(helper, "mekenergistics:me_metallurgic_infuser");
+        helper.setBlock(NEIGHBOR, AEBlocks.CREATIVE_ENERGY_CELL.block());
+        helper.startSequence().thenExecuteAfter(20, () -> {
+            tile(helper).getInventorySlots(null).stream().filter(InputInventorySlot.class::isInstance)
+                    .findFirst().orElseThrow().setStack(new ItemStack(Items.IRON_INGOT));
+            machine(helper).setAeOutputMode(AeOutputMode.CHEMICALS);
+            loadQueue(helper, 8);
+            machine(helper).setAeOutputMode(AeOutputMode.CHEMICALS);
+        }).thenExecuteAfter(240, () -> helper.assertTrue(queued(helper) == 1,
+                "queued inputs were released while the machine still held an input")).thenSucceed();
+    }
+
     private static void loadQueue(GameTestHelper helper, long amount) {
         var registries = helper.getLevel().registryAccess();
         CompoundTag input = new CompoundTag();
@@ -215,6 +231,25 @@ public final class MeRobustnessGameTests {
         // Placed without a player: Mekanism resolves an owner through a profile cache that test servers lack.
         var context = new DirectionalPlaceContext(helper.getLevel(), helper.absolutePos(MACHINE), Direction.DOWN, drop, Direction.UP);
         helper.assertTrue(((BlockItem) drop.getItem()).place(context).consumesAction(), "machine could not be placed again");
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 60)
+    public static void installerRefusesSmallRadioactiveAmounts(GameTestHelper helper) {
+        place(helper, "mekanism:isotopic_centrifuge");
+        var before = helper.getBlockState(MACHINE).getBlock();
+        tile(helper).getChemicalTanks(null).getFirst().setStack(MekanismChemicals.NUCLEAR_WASTE.asStack(10));
+        helper.assertTrue(tile(helper).getRadiationScale() == 0, "test needs an amount the radiation scale ignores");
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.setShiftKeyDown(true);
+        ItemStack installer = new ItemStack(item("mekenergistics:me_factory_installer"));
+        MeTierInstallerItem.tryInstall(installer, helper.getLevel(), helper.absolutePos(MACHINE),
+                player);
+        helper.assertTrue(helper.getBlockState(MACHINE).getBlock() == before, "radioactive machine was replaced");
+        tile(helper).getChemicalTanks(null).getFirst().setEmpty();
+        MeTierInstallerItem.tryInstall(installer, helper.getLevel(), helper.absolutePos(MACHINE),
+                player);
+        helper.assertTrue(helper.getBlockState(MACHINE).getBlock() != before, "empty machine was not upgraded");
+        helper.succeed();
     }
 
     // ---- block behaviour shared with Mekanism's own machines

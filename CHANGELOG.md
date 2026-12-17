@@ -1,5 +1,53 @@
 # Changelog
 
+## Unreleased
+
+### English
+
+Performance
+
+- Batch sizes of smart pattern multiplication are derived from the free input capacity instead of a doubling search. With two ingredients and 18 input ports one capacity probe took about 10 ms before and takes about 1.5 µs now (synthetic measurement).
+- Crafting CPU batches are computed once from the CPU inventory, task progress and stored power instead of by repeated trial extraction.
+- Blocked queues retry every 2 to 20 ticks while the machine inputs are unchanged and at once when they change. Blocked outputs back off the same way when the network accepts nothing.
+- Pattern lookups use hash sets, and changing several pattern slots rebuilds the provider once.
+
+Fixes
+
+- A queued craft that an empty machine cannot accept no longer keeps the machine busy forever. After 10 seconds its inputs return to the ME network and a warning is logged; the crafting job has to be cancelled and restarted (#29, #35).
+- Factory tier upgrades keep patterns and ME state for every More Machine advanced factory type (#32).
+- Breaking a machine with ME contents no longer crashes (#33).
+- Third-party machines with ME upgrades keep queued inputs, interface stock and settings when broken and placed again.
+- Changing the number of pattern pages no longer wipes the inventory of machines stored as items.
+- ME machines react to redstone changes, offer a comparator signal, respect private security when mined, and release radiation when broken like Mekanism's machines.
+- The ME Factory Installer refuses machines that hold radioactive chemicals.
+- Rotary condensentrators follow mode changes made by configuration card or computer.
+- The alloying factory of Evolved Mekanism Extras exposes its second extra input to patterns.
+
+Save data, network formats and the public API are unchanged.
+
+### 中文
+
+性能
+
+- 智能样板倍增的批量大小改为根据输入口剩余容量直接得出，不再反复翻倍试探。两种原料、18 个输入口时，一次容量探测由约 10 ms 降到约 1.5 µs（合成测量）。
+- 合成 CPU 的批量改为根据 CPU 库存、任务进度和储能一次算出，不再反复试抽取。
+- 队列受阻时，只要机器输入没有变化就每 2 到 20 tick 重试一次，输入一变化立即恢复；网络无法接收产物时，输出同样退避。
+- 样板查找改用哈希集合；一次改动多个样板槽只重建一次供应器。
+
+修复
+
+- 空机器无法接收的排队原料不再让机器永久忙碌：10 秒后原料退回 ME 网络并写入日志警告，对应的合成任务需要取消后重新下单（#29、#35）。
+- More Machine 的所有高级工厂升级时都会保留样板和 ME 状态（#32）。
+- 破坏含有 ME 内容的机器不再崩溃（#33）。
+- 装有 ME 升级的第三方机器被破坏并重新放置后，保留排队原料、接口库存和设置。
+- 修改样板页数后，以物品形式存放的机器不再丢失库存。
+- ME 机器会响应红石变化、输出比较器信号、在被挖掘时遵守私有安全设置，并像 Mekanism 机器一样在被破坏时释放辐射。
+- ME 工厂安装器拒绝升级存有放射性化学品的机器。
+- 回旋式气液转换机会跟随配置卡或电脑修改的模式。
+- Evolved Mekanism Extras 合金工厂的第二个额外输入口可供样板使用。
+
+存档数据、网络格式和公开 API 均未改变。
+
 ## 3.1.0
 
 ### English
