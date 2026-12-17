@@ -88,11 +88,12 @@ public final class MeMemoryCardSettings {
         Map<String, String> settings = new HashMap<>(exportMeSettings(patternContainer));
         AbstractMeAeSupport<?> support = supportOf(patternContainer);
         if (support != null && support.isInterfaceMode()) {
-            // Interface mode always hides the machine; the card carries the player's own choice.
+            // Without patterns the machine is always hidden; the card carries the player's own choice.
             settings.put(TERMINAL_VISIBLE, Boolean.toString(support.isVisibleInPatternAccessTerminal()));
             settings.put(INTERFACE_AUTO_CRAFTING, Boolean.toString(support.isInterfaceAutoCrafting()));
             builder.set(AEComponents.EXPORTED_CONFIG_INV, support.getInterfaceConfig().toList());
-        } else {
+        }
+        if (support == null || !support.isInterfaceOnly()) {
             builder.set(AEComponents.EXPORTED_PATTERNS, toPatternContents(patternContainer.getTerminalPatternInventory()));
             if (support != null) {
                 putPatternModeSettings(settings, support, ((MeAeMachine) patternContainer).hasPassiveCraftingUpgrade());
@@ -105,17 +106,16 @@ public final class MeMemoryCardSettings {
     private static void importSettings(PatternContainer patternContainer, DataComponentMap input, Player player) {
         Map<String, String> settings = input.get(AEComponents.EXPORTED_SETTINGS);
         AbstractMeAeSupport<?> support = supportOf(patternContainer);
-        boolean interfaceMode = support != null && support.isInterfaceMode();
         List<GenericStack> interfaceConfig = input.get(AEComponents.EXPORTED_CONFIG_INV);
-        // A card from a machine in the other mode must not wipe this machine's patterns or config.
-        if (!interfaceMode && interfaceConfig == null) {
-            if (input.has(AEComponents.EXPORTED_PATTERNS)) {
-                importPatterns(patternContainer, input, player);
-            }
+        // Only what both machines have is copied: a card without patterns or without an interface
+        // configuration must not wipe those of this machine.
+        if ((support == null || !support.isInterfaceOnly()) && input.has(AEComponents.EXPORTED_PATTERNS)) {
+            importPatterns(patternContainer, input, player);
             if (support != null && settings != null) {
                 applyPatternModeSettings(settings, support);
             }
-        } else if (interfaceMode && interfaceConfig != null) {
+        }
+        if (support != null && support.isInterfaceMode() && interfaceConfig != null) {
             MeInterfaceConfig config = support.getInterfaceConfig();
             for (int slot = 0; slot < config.size(); slot++) {
                 config.setStack(slot, slot < interfaceConfig.size() ? interfaceConfig.get(slot) : null);

@@ -5,8 +5,8 @@ import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Bidirectional mutual-exclusion rules for ME upgrades. Install, uninstall and migration never
- * delete an existing upgrade; conflicting installs are rejected before any state changes.
+ * Which ME upgrades cannot work together. Conflicting installs are rejected before any state
+ * changes; install, uninstall and migration never delete an existing upgrade.
  */
 public final class MeUpgradeConflictPolicy {
     private MeUpgradeConflictPolicy() {
@@ -15,12 +15,9 @@ public final class MeUpgradeConflictPolicy {
     /**
      * Returns the already-installed upgrade that blocks installing {@code toInstall}, or empty.
      *
-     * <ul>
-     *   <li>ME interface rejects ME pattern provider and ME passive crafting.</li>
-     *   <li>ME pattern provider rejects ME interface.</li>
- *   <li>ME passive crafting rejects ME interface.</li>
-     *   <li>ME pattern provider + ME passive crafting remain allowed.</li>
-     * </ul>
+     * <p>The supply interface suspends patterns unless the pattern provider card is installed too.
+     * Without that card it and passive crafting exclude each other: passive crafting would have
+     * nothing to submit. Every other combination works.</p>
      */
     public static Optional<MeUpgradeType> conflictWith(MeUpgradeType toInstall, MeUpgradeData current) {
         return conflictWith(toInstall, current == null ? type -> false : current::isInstalled);
@@ -31,19 +28,13 @@ public final class MeUpgradeConflictPolicy {
         if (toInstall == null || installed == null) {
             return Optional.empty();
         }
-        if (toInstall == MeUpgradeType.OUTPUT_INTERFACE) {
-            if (installed.test(MeUpgradeType.PATTERN_PROVIDER)) {
-                return Optional.of(MeUpgradeType.PATTERN_PROVIDER);
-            }
-            if (installed.test(MeUpgradeType.PASSIVE_CRAFTING)) {
-                return Optional.of(MeUpgradeType.PASSIVE_CRAFTING);
-            }
-            return Optional.empty();
-        }
-        if (installed.test(MeUpgradeType.OUTPUT_INTERFACE)) {
-            return Optional.of(MeUpgradeType.OUTPUT_INTERFACE);
-        }
-        return Optional.empty();
+        MeUpgradeType other = switch (toInstall) {
+            case OUTPUT_INTERFACE -> MeUpgradeType.PASSIVE_CRAFTING;
+            case PASSIVE_CRAFTING -> MeUpgradeType.OUTPUT_INTERFACE;
+            case PATTERN_PROVIDER -> null;
+        };
+        return other != null && installed.test(other) && !installed.test(MeUpgradeType.PATTERN_PROVIDER)
+                ? Optional.of(other) : Optional.empty();
     }
 
     /**

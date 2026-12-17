@@ -184,6 +184,10 @@ public final class MeSmartPatternMultiplication {
      *
      * @return the pattern definitions whose inputs were released
      */
+    boolean hasUnroutable(Predicate<KeyCounter[]> unroutable) {
+        return this.queue.entries().stream().anyMatch(request -> unroutable.test(request.toKeyCounters(1)));
+    }
+
     List<AEKey> releaseUnroutable(Predicate<KeyCounter[]> unroutable) {
         List<AEKey> released = new ArrayList<>();
         for (SmartPatternRequest request : List.copyOf(this.queue.entries())) {

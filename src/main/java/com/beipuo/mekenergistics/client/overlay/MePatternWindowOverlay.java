@@ -78,8 +78,6 @@ public final class MePatternWindowOverlay {
     private static final Component TERMINAL_HIDDEN_TOOLTIP = Component.translatable("gui.mekenergistics.me_patterns.terminal_visibility.hidden");
     private static final Component PASSIVE_INTERVAL_TOOLTIP = Component.translatable("gui.mekenergistics.me_patterns.passive.interval",
             MePassiveCraftingSettings.MIN_INTERVAL_TICKS, MePassiveCraftingSettings.MAX_INTERVAL_TICKS);
-    private static final Component PASSIVE_MULTIPLIER_TOOLTIP = Component.translatable("gui.mekenergistics.me_patterns.passive.multiplier",
-            MePassiveCraftingSettings.MAX_COPIES_PER_TICK);
     private static final Component STOCK_LOW_TOOLTIP = Component.translatable("gui.mekenergistics.me_patterns.passive.stock_low");
     private static final Component STOCK_HIGH_TOOLTIP = Component.translatable("gui.mekenergistics.me_patterns.passive.stock_high");
     private static final int STOCK_ROW_Y = 112;
@@ -187,7 +185,7 @@ public final class MePatternWindowOverlay {
         if (!(screen instanceof GuiMekanism<?> gui) || !(gui.getMenu() instanceof MekanismTileContainer<?> container)) {
             return null;
         }
-        if (MeInterfaceWindowOverlay.isInterfaceMachine(screen)) {
+        if (MeInterfaceWindowOverlay.isInterfaceOnly(screen)) {
             return null;
         }
         if (container.getTileEntity() instanceof MeFactoryAeMachine machine) {
@@ -214,7 +212,7 @@ public final class MePatternWindowOverlay {
     }
 
     private static Target findTarget(Screen screen) {
-        if (MeInterfaceWindowOverlay.isInterfaceMachine(screen)) {
+        if (MeInterfaceWindowOverlay.isInterfaceOnly(screen)) {
             return null;
         }
         if (!(screen instanceof GuiMekanism<?> gui) || !(gui.getMenu() instanceof MekanismTileContainer<?> container)) {
@@ -225,7 +223,8 @@ public final class MePatternWindowOverlay {
                     new SmartMultiplicationAccess(machine::isSmartPatternMultiplicationEnabled, machine::setSmartPatternMultiplicationEnabled),
                     new PassiveCraftingAccess(machine::hasPassiveCraftingUpgrade,
                             () -> machine.getPassiveCraftingSettings().intervalTicks(),
-                            () -> machine.getPassiveCraftingSettings().multiplier(), machine::setPassiveCraftingSettings,
+                            () -> Math.min(machine.getPassiveCraftingSettings().multiplier(), copyLimit(machine)),
+                            () -> copyLimit(machine), machine::setPassiveCraftingSettings,
                             machine::getPassiveCraftingSettings),
                     new OutputAccess(machine::getAeOutputMode, machine::setAeOutputMode),
                     new TerminalVisibilityAccess(machine::isVisibleInTerminal, machine::setVisibleInPatternAccessTerminal));
@@ -244,12 +243,17 @@ public final class MePatternWindowOverlay {
                     new SmartMultiplicationAccess(machine::isSmartPatternMultiplicationEnabled, machine::setSmartPatternMultiplicationEnabled),
                     new PassiveCraftingAccess(machine::hasPassiveCraftingUpgrade,
                             () -> machine.getPassiveCraftingSettings().intervalTicks(),
-                            () -> machine.getPassiveCraftingSettings().multiplier(), machine::setPassiveCraftingSettings,
+                            () -> Math.min(machine.getPassiveCraftingSettings().multiplier(), copyLimit(machine)),
+                            () -> copyLimit(machine), machine::setPassiveCraftingSettings,
                             machine::getPassiveCraftingSettings),
                     new OutputAccess(machine::getAeOutputMode, machine::setAeOutputMode),
                     new TerminalVisibilityAccess(machine::isVisibleInTerminal, machine::setVisibleInPatternAccessTerminal));
         }
         return null;
+    }
+
+    private static long copyLimit(MeAeMachine machine) {
+        return MePassiveCraftingSettings.copyLimit(machine.getPassiveCraftingCards());
     }
 
     private static void openPatternWindow(GuiMekanism<?> gui, Target target) {
@@ -332,11 +336,13 @@ public final class MePatternWindowOverlay {
     }
 
     private record PassiveCraftingAccess(Supplier<Boolean> enabled, Supplier<Integer> intervalSupplier,
-                                        Supplier<Long> multiplierSupplier, PassiveCraftingSetter setter,
+                                        Supplier<Long> multiplierSupplier, Supplier<Long> limitSupplier, PassiveCraftingSetter setter,
                                         Supplier<MePassiveCraftingSettings> settings) {
         private boolean isEnabled() { return Boolean.TRUE.equals(enabled.get()); }
         private int interval() { return intervalSupplier.get(); }
         private long multiplier() { return multiplierSupplier.get(); }
+        private long multiplierLimit() { return limitSupplier.get(); }
+        private long savedMultiplier() { return settings.get().multiplier(); }
         private long stockLow() { return settings.get().stockLow(); }
         private long stockHigh() { return settings.get().stockHigh(); }
         private long reserve() { return settings.get().reserve(); }
@@ -412,6 +418,7 @@ public final class MePatternWindowOverlay {
         /** Last server values copied into the passive fields; MIN_VALUE forces the first sync. */
         private int syncedPassiveInterval = Integer.MIN_VALUE;
         private long syncedPassiveMultiplier = Long.MIN_VALUE;
+        private long shownMultiplierLimit;
         private boolean passiveIntervalFocused;
         private boolean passiveMultiplierFocused;
         private long syncedStockLow = Long.MIN_VALUE;
@@ -460,7 +467,6 @@ public final class MePatternWindowOverlay {
             this.passiveIntervalField = addChild(new GuiTextField(gui, this, relativeX + 22, relativeY + 96, 21, NAME_FIELD_HEIGHT));
             this.passiveMultiplierField = addChild(new GuiTextField(gui, this, relativeX + 45, relativeY + 96, 21, NAME_FIELD_HEIGHT));
             this.passiveIntervalField.setTooltip(Tooltip.create(PASSIVE_INTERVAL_TOOLTIP));
-            this.passiveMultiplierField.setTooltip(Tooltip.create(PASSIVE_MULTIPLIER_TOOLTIP));
             this.passiveIntervalField.setMaxLength(Integer.toString(MePassiveCraftingSettings.MAX_INTERVAL_TICKS).length());
             this.passiveMultiplierField.setMaxLength(Long.toString(MePassiveCraftingSettings.MAX_COPIES_PER_TICK).length());
             this.passiveIntervalField.setEnterHandler(this::savePassiveCraftingSettings);
@@ -585,14 +591,17 @@ public final class MePatternWindowOverlay {
             // Mirror the server's limits so the field shows the value that will actually be used
             // instead of silently accepting e.g. 1000 and running at the per-tick cap.
             interval = Math.clamp(interval, MePassiveCraftingSettings.MIN_INTERVAL_TICKS, MePassiveCraftingSettings.MAX_INTERVAL_TICKS);
-            multiplier = Math.clamp(multiplier, 1, MePassiveCraftingSettings.MAX_COPIES_PER_TICK);
+            multiplier = Math.clamp(multiplier, 1, this.target.passiveCraftingAccess().multiplierLimit());
             this.passiveIntervalField.setText(Integer.toString(interval));
             this.passiveMultiplierField.setText(multiplier == 1 ? "" : Long.toString(multiplier));
             this.syncedPassiveInterval = interval;
             this.syncedPassiveMultiplier = multiplier;
-            this.target.passiveCraftingAccess().set(interval, multiplier);
+            // A higher value saved with more cards installed comes back with them unless it was edited.
+            long saved = multiplier == this.target.passiveCraftingAccess().multiplier()
+                    ? this.target.passiveCraftingAccess().savedMultiplier() : multiplier;
+            this.target.passiveCraftingAccess().set(interval, saved);
             PacketDistributor.sendToServer(new SetPassiveCraftingSettingsPacket(
-                    this.target.container().getTileEntity().getBlockPos(), interval, multiplier));
+                    this.target.container().getTileEntity().getBlockPos(), interval, saved));
             return true;
         }
 
@@ -609,6 +618,12 @@ public final class MePatternWindowOverlay {
             if (this.passiveCraftingEnabled) {
                 int interval = this.target.passiveCraftingAccess().interval();
                 long multiplier = this.target.passiveCraftingAccess().multiplier();
+                long limit = this.target.passiveCraftingAccess().multiplierLimit();
+                if (limit != this.shownMultiplierLimit) {
+                    this.shownMultiplierLimit = limit;
+                    this.passiveMultiplierField.setTooltip(Tooltip.create(
+                            Component.translatable("gui.mekenergistics.me_patterns.passive.multiplier", limit)));
+                }
                 if (!this.passiveIntervalField.isFocused() && interval != this.syncedPassiveInterval) {
                     this.passiveIntervalField.setText(Integer.toString(interval));
                     this.syncedPassiveInterval = interval;

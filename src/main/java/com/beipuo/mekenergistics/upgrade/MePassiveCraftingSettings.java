@@ -16,7 +16,9 @@ public final class MePassiveCraftingSettings {
     public static final int DEFAULT_INTERVAL_TICKS = 20;
     public static final int MIN_INTERVAL_TICKS = 1;
     public static final int MAX_INTERVAL_TICKS = 72_000;
-    public static final long MAX_COPIES_PER_TICK = 64;
+    /** Copies per run with one card; every further card doubles the limit. */
+    public static final long COPIES_WITH_ONE_CARD = 64;
+    public static final long MAX_COPIES_PER_TICK = copyLimit(MeUpgradeType.PASSIVE_CRAFTING.getMaxCount());
     public static final int MAX_PATTERN_SCAN_PER_TICK = 8;
     private static final String TAG_RECOVERY_BUFFER = "PassiveCraftingRecoveryBuffer";
     private static final String TAG_RECOVERY_KEY = "Key";
@@ -50,6 +52,10 @@ public final class MePassiveCraftingSettings {
     public long multiplier() { return multiplier; }
     public int patternScanCursor() { return patternScanCursor; }
     public int patternScanBudget() { return MAX_PATTERN_SCAN_PER_TICK; }
+
+    public static long copyLimit(int cards) {
+        return COPIES_WITH_ONE_CARD << Math.clamp(cards, 1, MeUpgradeType.PASSIVE_CRAFTING.getMaxCount()) - 1;
+    }
 
     public long cappedCopies(long requestedCopies) {
         return Math.max(1, Math.min(requestedCopies, MAX_COPIES_PER_TICK));

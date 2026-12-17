@@ -31,7 +31,7 @@ public abstract class MekanismContainerPatternQuickMoveMixin {
                 || !(tileContainer.getTileEntity() instanceof MeUpgradeableMachine machine)
                 || !machine.isMeUpgradeActive()
                 // The pattern window is hidden in this mode, so the pattern would seem to vanish.
-                || MeAeMachine.modeOf(machine).isOutputInterface()
+                || MeAeMachine.modeOf(machine).isInterfaceOnly()
                 || slotId < 0 || slotId >= container.slots.size()) {
             return;
         }

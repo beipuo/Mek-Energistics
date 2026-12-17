@@ -70,6 +70,11 @@ public final class MeInterfaceConfig {
         return key instanceof AEItemKey || key instanceof AEFluidKey || key instanceof MekanismKey;
     }
 
+    /** Everything that is marked in any slot. */
+    public Set<AEKey> keys() {
+        return this.inventory.keySet();
+    }
+
     public List<GenericStack> toList() {
         return this.inventory.toList();
     }

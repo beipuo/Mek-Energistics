@@ -15,6 +15,7 @@ import com.beipuo.mekenergistics.network.packet.RequestInterfaceConfigPacket;
 import com.beipuo.mekenergistics.network.packet.SetInterfaceAutoCraftingPacket;
 import com.beipuo.mekenergistics.network.packet.SetInterfaceConfigPacket;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceConfig;
+import com.beipuo.mekenergistics.upgrade.MeMachineMode;
 import java.util.ArrayList;
 import java.util.List;
 import mekanism.client.SpecialColors;
@@ -62,6 +63,7 @@ public final class MeInterfaceWindowOverlay {
     private static final Component INTERFACE_AMOUNT_TOOLTIP = Component.translatable("gui.mekenergistics.me_interface.amount");
     private static final int TAB_X = 0;
     private static final int TAB_Y = 62;
+    private static final int TAB_Y_BELOW_PATTERNS = TAB_Y + 28;
     private static final int TAB_SIZE = 26;
     private static final int INNER_SIZE = 18;
     private static final int INNER_X_OFFSET = 3;
@@ -147,6 +149,13 @@ public final class MeInterfaceWindowOverlay {
         return findTarget(screen) != null;
     }
 
+    /** The machine runs no patterns, so the pattern window has no button. */
+    public static boolean isInterfaceOnly(Screen screen) {
+        return screen instanceof GuiMekanism<?> gui && gui.getMenu() instanceof MekanismTileContainer<?> container
+                && container.getTileEntity() instanceof MeAeMachine machine
+                && machine.getRecipeAeSupport().getClientMachineMode() == MeMachineMode.OUTPUT_INTERFACE;
+    }
+
     public static Rect2i jeiButtonArea(GuiMekanism<?> gui) {
         ButtonBounds bounds = buttonBounds(gui);
         return new Rect2i(bounds.tabX(), bounds.tabY(), TAB_SIZE, TAB_SIZE);
@@ -160,7 +169,8 @@ public final class MeInterfaceWindowOverlay {
             return null;
         }
         AbstractMeAeSupport<?> support = machine.getRecipeAeSupport();
-        if (!Boolean.TRUE.equals(support.getClientInterfaceMode())) {
+        MeMachineMode mode = support.getClientMachineMode();
+        if (mode == null || !mode.isOutputInterface()) {
             return null;
         }
         return new Target(gui, container, machine);
@@ -194,7 +204,8 @@ public final class MeInterfaceWindowOverlay {
     }
 
     private static ButtonBounds buttonBounds(GuiMekanism<?> gui) {
-        return new ButtonBounds(gui.getGuiLeft() + gui.getXSize() + TAB_X, gui.getGuiTop() + TAB_Y);
+        return new ButtonBounds(gui.getGuiLeft() + gui.getXSize() + TAB_X,
+                gui.getGuiTop() + (isInterfaceOnly(gui) ? TAB_Y : TAB_Y_BELOW_PATTERNS));
     }
 
     private record Target(GuiMekanism<?> gui, MekanismTileContainer<?> container, MeAeMachine machine) {

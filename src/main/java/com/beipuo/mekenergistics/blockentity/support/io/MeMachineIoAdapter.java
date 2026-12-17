@@ -6,6 +6,7 @@ import appeng.api.stacks.AEKey;
 import me.ramidzkh.mekae2.ae2.MekanismKey;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import mekanism.api.Action;
 import mekanism.api.AutomationType;
 import mekanism.api.chemical.ChemicalStack;
@@ -48,6 +49,16 @@ public final class MeMachineIoAdapter {
             }
 
             @Override
+            public boolean allows(AEKey key) {
+                return key instanceof AEItemKey itemKey && slot.isItemValid(itemKey.toStack(1));
+            }
+
+            @Override
+            public long held(AEKey key) {
+                return key instanceof AEItemKey itemKey && itemKey.matches(slot.getStack()) ? slot.getCount() : 0;
+            }
+
+            @Override
             public boolean fills(Object container) {
                 return container == slot;
             }
@@ -73,6 +84,11 @@ public final class MeMachineIoAdapter {
             @Override
             public long contentStamp() {
                 return MeInputPort.stampOf(slot.getStack().getItem(), slot.getCount());
+            }
+
+            @Override
+            public boolean holdsOnly(Set<AEKey> keys) {
+                return slot.isEmpty() || keys.contains(AEItemKey.of(slot.getStack()));
             }
 
             @Override
@@ -114,6 +130,16 @@ public final class MeMachineIoAdapter {
             }
 
             @Override
+            public boolean allows(AEKey key) {
+                return inputPorts.stream().anyMatch(port -> port.allows(key));
+            }
+
+            @Override
+            public long held(AEKey key) {
+                return inputPorts.stream().mapToLong(port -> port.held(key)).sum();
+            }
+
+            @Override
             public boolean fills(Object container) {
                 return inputPorts.stream().anyMatch(port -> port.fills(container));
             }
@@ -137,6 +163,11 @@ public final class MeMachineIoAdapter {
             @Override
             public long contentStamp() {
                 return MeInputPort.combineStamps(inputPorts);
+            }
+
+            @Override
+            public boolean holdsOnly(Set<AEKey> keys) {
+                return inputPorts.stream().allMatch(port -> port.holdsOnly(keys));
             }
 
             @Override
@@ -170,6 +201,16 @@ public final class MeMachineIoAdapter {
             }
 
             @Override
+            public boolean allows(AEKey key) {
+                return key instanceof MekanismKey chemicalKey && tank.isValid(chemicalKey.getStack());
+            }
+
+            @Override
+            public long held(AEKey key) {
+                return !tank.isEmpty() && MekanismKey.of(tank.getStack()).equals(key) ? tank.getStored() : 0;
+            }
+
+            @Override
             public boolean fills(Object container) {
                 return container == tank;
             }
@@ -187,6 +228,11 @@ public final class MeMachineIoAdapter {
             @Override
             public long contentStamp() {
                 return MeInputPort.stampOf(tank.getStack().getChemical(), tank.getStored());
+            }
+
+            @Override
+            public boolean holdsOnly(Set<AEKey> keys) {
+                return tank.isEmpty() || keys.contains(MekanismKey.of(tank.getStack()));
             }
 
             @Override
@@ -212,6 +258,16 @@ public final class MeMachineIoAdapter {
             }
 
             @Override
+            public boolean allows(AEKey key) {
+                return key instanceof AEFluidKey fluidKey && tank.isFluidValid(fluidKey.toStack(1));
+            }
+
+            @Override
+            public long held(AEKey key) {
+                return !tank.isEmpty() && AEFluidKey.of(tank.getFluid()).equals(key) ? tank.getFluidAmount() : 0;
+            }
+
+            @Override
             public boolean fills(Object container) {
                 return container == tank;
             }
@@ -229,6 +285,11 @@ public final class MeMachineIoAdapter {
             @Override
             public long contentStamp() {
                 return MeInputPort.stampOf(tank.getFluid().getFluid(), tank.getFluidAmount());
+            }
+
+            @Override
+            public boolean holdsOnly(Set<AEKey> keys) {
+                return tank.isEmpty() || keys.contains(AEFluidKey.of(tank.getFluid()));
             }
 
             @Override

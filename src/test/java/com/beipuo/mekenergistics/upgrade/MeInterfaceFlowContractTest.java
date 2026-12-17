@@ -29,10 +29,10 @@ class MeInterfaceFlowContractTest {
         assertTrue(stock.contains("private final MeInterfaceInventory inventory;"));
         assertTrue(stock.contains("this.inventory.save(tag, registries);"));
         assertTrue(stock.contains("this.inventory.load(tag, registries);"));
-        assertTrue(stock.contains("layout.routeInterface(key, extracted)"));
-        assertTrue(stock.contains("layout.maxAcceptedInterfaceAmount(key, stocked.amount())"));
+        assertTrue(stock.contains("layout.supply(key, extracted, configured.amount(), beside, Action.EXECUTE)"));
+        assertTrue(stock.contains("layout.supply(key, stocked.amount(), configured.amount(), beside, Action.SIMULATE)"));
         int flush = stock.indexOf("flushRecovery(network)");
-        int move = stock.indexOf("moveToMachine(slot, network, layout, supplying)");
+        int move = stock.indexOf("moveToMachine(slot, network, layout, supplying, beside)");
         int restock = stock.indexOf("restock(slot, grid, network, supplying)");
         assertTrue(flush >= 0 && flush < move && move < restock, "flush, then feed the machine, then restock");
     }
@@ -58,11 +58,11 @@ class MeInterfaceFlowContractTest {
     }
 
     @Test
-    void factoriesSynchronizeInterfaceMode() throws IOException {
+    void factoriesSynchronizeTheMachineMode() throws IOException {
         String machine = Files.readString(FACTORY_MACHINE);
 
-        assertTrue(machine.contains("getAeSupport()::isInterfaceMode"));
-        assertTrue(machine.contains("getAeSupport()::setClientInterfaceMode"));
+        assertTrue(machine.contains("getAeSupport()::machineModeId"));
+        assertTrue(machine.contains("getAeSupport()::setClientMachineMode"));
     }
 
     @Test
@@ -73,7 +73,7 @@ class MeInterfaceFlowContractTest {
 
         assertTrue(machineTick.contains("isInterfaceMode()"));
         assertFalse(machineTick.contains("processInterfaceMode"));
-        assertTrue(aeTick.contains("return processInterfaceMode();"));
+        assertTrue(aeTick.contains("changed = processInterfaceMode();"));
         for (String family : new String[] {"MeRecipeMachineAeSupport", "MeFactoryAeSupport"}) {
             String source = Files.readString(SUPPORT.resolveSibling(family + ".java"));
             assertTrue(source.contains("return processPatternModeTick("), family);

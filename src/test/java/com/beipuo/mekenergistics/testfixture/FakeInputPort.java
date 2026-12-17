@@ -50,6 +50,11 @@ public final class FakeInputPort implements MeInputPort {
     }
 
     @Override
+    public long held(AEKey key) {
+        return supports(key) ? this.amount : 0;
+    }
+
+    @Override
     public long insert(AEKey key, long amount, Action action) {
         if (!supports(key) || this.failExecution && action.execute()) {
             return 0;

@@ -33,9 +33,8 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
 
     public void addAeTrackers(MekanismContainer container, Supplier<AeOutputMode> outputModeSupplier,
             Consumer<AeOutputMode> outputModeSetter) {
-        container.track(SyncableBoolean.create(this.owner::hasPassiveCraftingUpgrade,
-                this::setClientPassiveCraftingEnabled));
-        container.track(SyncableBoolean.create(this::isInterfaceMode, this::setClientInterfaceMode));
+        container.track(SyncableInt.create(this.owner::getPassiveCraftingCards, this::setClientPassiveCraftingCards));
+        container.track(SyncableInt.create(this::machineModeId, this::setClientMachineMode));
         container.track(SyncableInt.create(() -> outputModeSupplier.get().ordinal(), mode -> outputModeSetter.accept(AeOutputMode.byId(mode))));
         container.track(SyncableBoolean.create(this.owner::isSmartPatternMultiplicationEnabled, this.owner::setSmartPatternMultiplicationEnabled));
         container.track(SyncableBoolean.create(this::isVisibleInPatternAccessTerminal, this::setVisibleInPatternAccessTerminal));
@@ -124,7 +123,7 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
     }
 
     private static appeng.api.networking.IGrid recipeGrid(MeAeMachine machine) {
-        if (MeAeMachine.modeOf(machine).isOutputInterface()
+        if (MeAeMachine.modeOf(machine).isInterfaceOnly()
                 || machine instanceof com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine upgradeable
                 && upgradeable.isMeUpgradeTarget() && !upgradeable.isMeUpgradeActive()) {
             return null;

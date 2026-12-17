@@ -87,6 +87,7 @@ public abstract class TileEntityElectricMachineMeUpgradeMixin implements MeUpgra
         TileEntityElectricMachine tile = (TileEntityElectricMachine) (Object) this;
         tile.setChanged();
         mekenergistics$invalidateCapabilities();
+        getRecipeAeSupport().onUpgradesChanged();
     }
 
     @Unique

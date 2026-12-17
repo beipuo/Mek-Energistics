@@ -31,6 +31,14 @@ class MePassiveCraftingSettingsTest {
     }
 
     @Test
+    void everyFurtherCardDoublesTheCopyLimit() {
+        long[] limits = {64, 64, 128, 256, 512, 512};
+        for (int cards = 0; cards < limits.length; cards++) {
+            assertEquals(limits[cards], MePassiveCraftingSettings.copyLimit(cards), cards + " cards");
+        }
+    }
+
+    @Test
     void loadClampsCorruptSavedValues() {
         MePassiveCraftingSettings settings = new MePassiveCraftingSettings();
         CompoundTag tag = new CompoundTag();

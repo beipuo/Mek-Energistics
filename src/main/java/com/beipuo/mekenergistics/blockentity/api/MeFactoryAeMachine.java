@@ -75,7 +75,7 @@ public interface MeFactoryAeMachine extends MeNativeMachine {
 
     @Override
     default List<IPatternDetails> getAvailablePatterns() {
-        if (MeAeMachine.modeOf(this).isOutputInterface()) {
+        if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
             return List.of();
         }
         return getAeSupport().getAvailablePatterns();
@@ -113,7 +113,7 @@ public interface MeFactoryAeMachine extends MeNativeMachine {
 
     @Override
     default boolean isVisibleInTerminal() {
-        if (MeAeMachine.modeOf(this).isOutputInterface()) {
+        if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
             return false;
         }
         return getAeSupport().isVisibleInPatternAccessTerminal();
@@ -138,7 +138,7 @@ public interface MeFactoryAeMachine extends MeNativeMachine {
 
     @Override
     default boolean pushPattern(IPatternDetails patternDetails, appeng.api.stacks.KeyCounter[] inputHolder) {
-        if (MeAeMachine.modeOf(this).isOutputInterface()) {
+        if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
             return false;
         }
         return getAeSupport().pushPatternWithAdapter(patternDetails, inputHolder);
@@ -146,7 +146,7 @@ public interface MeFactoryAeMachine extends MeNativeMachine {
 
     @Override
     default long maxAcceptedPatternCopies(appeng.api.stacks.KeyCounter[] oneCraftInputs) {
-        if (MeAeMachine.modeOf(this).isOutputInterface()) {
+        if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
             return 0;
         }
         return getAeSupport().maxAcceptedCopies(oneCraftInputs);
@@ -154,17 +154,16 @@ public interface MeFactoryAeMachine extends MeNativeMachine {
 
     @Override
     default boolean isBusy() {
-        if (MeAeMachine.modeOf(this).isOutputInterface()) {
+        if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
             return true;
         }
         return getAeSupport().isPatternBusy();
     }
 
     default void addAeOutputModeTracker(MekanismContainer container) {
-        container.track(mekanism.common.inventory.container.sync.SyncableBoolean.create(this::hasPassiveCraftingUpgrade,
-                getAeSupport()::setClientPassiveCraftingEnabled));
-        container.track(mekanism.common.inventory.container.sync.SyncableBoolean.create(
-                getAeSupport()::isInterfaceMode, getAeSupport()::setClientInterfaceMode));
+        container.track(SyncableInt.create(this::getPassiveCraftingCards,
+                getAeSupport()::setClientPassiveCraftingCards));
+        container.track(SyncableInt.create(getAeSupport()::machineModeId, getAeSupport()::setClientMachineMode));
         container.track(SyncableInt.create(() -> getAeOutputMode().ordinal(),
                 mode -> getAeSupport().setAeOutputMode(AeOutputMode.byId(mode))));
         container.track(mekanism.common.inventory.container.sync.SyncableBoolean.create(

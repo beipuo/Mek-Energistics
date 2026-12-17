@@ -105,6 +105,6 @@ class MeUpgradeUninstallContractTest {
 
         assertTrue(ownerSupport.contains("private final Supplier<Boolean> interfaceInventoryEmpty;"));
         assertTrue(ownerSupport.contains("return Boolean.TRUE.equals(this.interfaceInventoryEmpty.get());"));
-        assertTrue(runtime.contains("return MeUpgradeRecipeMachineRuntime.this.support.canRemoveInterfaceUpgrade();"));
+        assertTrue(runtime.contains("return MeUpgradeRecipeMachineRuntime.this.machine.getRecipeAeSupport().canRemoveInterfaceUpgrade();"));
     }
 }

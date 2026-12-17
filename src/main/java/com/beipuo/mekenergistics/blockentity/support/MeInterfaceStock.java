@@ -15,8 +15,10 @@ import com.beipuo.mekenergistics.upgrade.MeInterfaceConfig;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceInventory;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import mekanism.api.Action;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -133,13 +135,15 @@ final class MeInterfaceStock {
      *
      * @param supplying false while the machine is switched off by redstone: nothing new is taken or
      *                  fed, but stock that is no longer configured still returns to the network
+     * @param beside    what patterns bring into the same inputs, or null when there are none
      */
-    boolean process(@Nullable IGrid grid, Level level, MeInputLayout layout, boolean supplying) {
+    boolean process(@Nullable IGrid grid, Level level, MeInputLayout layout, boolean supplying,
+            @Nullable Set<AEKey> beside) {
         MEStorage network = networkStorage(grid);
         boolean changed = network != null && flushRecovery(network);
         if (!layout.isEmpty()) {
             for (int slot = 0; slot < this.inventory.size(); slot++) {
-                changed |= moveToMachine(slot, network, layout, supplying);
+                changed |= moveToMachine(slot, network, layout, supplying, beside);
             }
         }
         if (network != null) {
@@ -152,7 +156,7 @@ final class MeInterfaceStock {
     }
 
     private boolean moveToMachine(int slot, @Nullable MEStorage network, MeInputLayout layout,
-            boolean supplying) {
+            boolean supplying, @Nullable Set<AEKey> beside) {
         GenericStack stocked = this.inventory.getStack(slot);
         if (stocked == null || stocked.amount() <= 0) {
             return false;
@@ -165,12 +169,12 @@ final class MeInterfaceStock {
         if (!supplying) {
             return false;
         }
-        long accepted = layout.maxAcceptedInterfaceAmount(key, stocked.amount());
+        long accepted = layout.supply(key, stocked.amount(), configured.amount(), beside, Action.SIMULATE);
         long extracted = accepted <= 0 ? 0 : this.inventory.extract(slot, key, accepted, Actionable.MODULATE);
         if (extracted <= 0) {
             return false;
         }
-        long routed = layout.routeInterface(key, extracted);
+        long routed = layout.supply(key, extracted, configured.amount(), beside, Action.EXECUTE);
         long refused = extracted - routed;
         if (refused > 0) {
             long restored = this.inventory.insert(slot, key, refused, Actionable.MODULATE);

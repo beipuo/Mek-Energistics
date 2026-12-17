@@ -98,6 +98,7 @@ public abstract class TileEntityRecipeMachineMeUpgradeMixin implements MeUpgrade
         TileEntityMekanism tile = mekenergistics$tile();
         tile.setChanged();
         mekenergistics$invalidateCapabilities();
+        getRecipeAeSupport().onUpgradesChanged();
     }
 
     @Unique

@@ -1,12 +1,23 @@
 package com.beipuo.mekenergistics.blockentity.support.io;
 
 import appeng.api.stacks.AEKey;
+import java.util.Set;
 import mekanism.api.Action;
 import org.jetbrains.annotations.Nullable;
 
 /** A transactional machine input that accepts one or more AE key types. */
 public interface MeInputPort {
     boolean supports(AEKey key);
+
+    /** Whether the recipes allow this key here, whatever the machine currently holds. */
+    default boolean allows(AEKey key) {
+        return supports(key);
+    }
+
+    /** How much of this key the port holds. */
+    default long held(AEKey key) {
+        return 0;
+    }
 
     /** Returns the amount accepted. */
     long insert(AEKey key, long amount, Action action);
@@ -48,6 +59,17 @@ public interface MeInputPort {
             return EMPTY_STAMP;
         }
         return combined == EMPTY_STAMP || combined == UNKNOWN_STAMP ? 1 : combined;
+    }
+
+    /** Whether everything in this port is one of the given keys. */
+    default boolean holdsOnly(Set<AEKey> keys) {
+        return contentStamp() == EMPTY_STAMP;
+    }
+
+    /** Whether this port holds the given key or could take it. */
+    default boolean hasPlaceFor(AEKey key) {
+        return supports(key) && (insert(key, 1, Action.SIMULATE) > 0
+                || contentStamp() != EMPTY_STAMP && holdsOnly(Set.of(key)));
     }
 
     /** Whether this port inserts into the given slot or tank. */

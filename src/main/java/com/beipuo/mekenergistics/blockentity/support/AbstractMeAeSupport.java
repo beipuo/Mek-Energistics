@@ -27,13 +27,13 @@ import com.beipuo.mekenergistics.blockentity.api.MePatternIoOwner;
 import com.beipuo.mekenergistics.blockentity.api.MePatternIoVariant;
 import com.beipuo.mekenergistics.blockentity.slot.MePatternInventorySlot;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
-import com.beipuo.mekenergistics.blockentity.support.io.MeInputPort;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
 import com.beipuo.mekenergistics.blockentity.support.io.MePatternIoAdapter;
 import com.beipuo.mekenergistics.config.MekEnergisticsConfig;
 import com.beipuo.mekenergistics.upgrade.MeAutomationStatus;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceConfig;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceInventory;
+import com.beipuo.mekenergistics.upgrade.MeMachineMode;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingDispatcher;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingSettings;
 import com.beipuo.mekenergistics.upgrade.MePassiveOrder;
@@ -57,6 +57,7 @@ import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.common.inventory.slot.InputInventorySlot;
 import mekanism.common.inventory.slot.chemical.ChemicalInventorySlot;
 import mekanism.common.tile.base.TileEntityMekanism;
+import java.util.function.Predicate;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -82,15 +83,16 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     private final List<IPatternDetails> patternsView = Collections.unmodifiableList(this.patterns);
     private final Set<IPatternDetails> patternLookup = new HashSet<>();
     private final Set<AEItemKey> patternDefinitions = new HashSet<>();
+    private final Set<AEKey> patternInputKeys = new HashSet<>();
     /** Deferred cache recovery for block entities whose slots loaded before their Level was attached. */
     private boolean patternCacheNeedsRebuild;
     private boolean rebuildingPatternCache;
     private boolean updatingPatternSlots;
     protected final MeSmartPatternMultiplication smartPatternMultiplication = new MeSmartPatternMultiplication();
     private final MePassiveCraftingSettings passiveCraftingSettings = new MePassiveCraftingSettings();
-    private Boolean clientPassiveCraftingEnabled;
+    private Integer clientPassiveCraftingCards;
     private final MeInterfaceStock interfaceStock;
-    private Boolean clientInterfaceMode;
+    private MeMachineMode clientMachineMode;
 
     protected int patternPriority;
     protected String patternTerminalName = "";
@@ -103,6 +105,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         this.ownerTile = owner.getAeOwnerTile();
         this.actionSource = IActionSource.ofMachine(owner);
         this.interfaceStock = new MeInterfaceStock(this.actionSource, () -> getMainNode().getNode(), this::isInterfaceMode, () -> {
+            forgetSuppliedKeys();
             this.owner.saveChanges();
             alertAeTicker();
         });
@@ -161,6 +164,15 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     private final OutputRetry outputRetry = new OutputRetry();
     /** Game time since which queued inputs were refused by an empty machine; -1 while that is not the case. */
     private long refusedWhileEmptySince = -1;
+    /** Game time since which a queued craft has no lanes, because the interface no longer supplies the rest. */
+    private long withoutLanesSince = -1;
+    private long nextLaneCheck;
+    /** Keys of {@link #suppliedKeys()}; null after the configuration changed. */
+    private Set<AEKey> cachedSuppliedKeys;
+    private Set<AEKey> cachedKeysBesideSupply;
+    private List<? extends MeOutputPort> cachedReturnedPorts = List.of();
+    private Object returnedPortsOutputs;
+    private Object returnedPortsInputs;
 
     private void invalidateIoCacheIfModeChanged() {
         Object variant = this.ownerTile instanceof MePatternIoVariant owner ? owner.getPatternIoVariant() : null;
@@ -184,7 +196,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     private MeInputLayout patternInputLayout() {
         invalidateIoCacheIfModeChanged();
         if (this.cachedInputLayout == null) {
-            this.cachedInputLayout = this.owner.getPatternInputLayout();
+            this.cachedInputLayout = this.owner.getPatternInputLayout().withSupply(this::suppliedKeys);
         }
         return this.cachedInputLayout;
     }
@@ -352,7 +364,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             return false;
         }
         boolean changed = processSmartPattern(new LayoutFeeder(layout));
-        return releaseInputsRefusedByEmptyMachine(layout, changed) || changed;
+        return releaseInputsRefusedByEmptyMachine(layout, changed) || releaseInputsWithoutLanes(layout) || changed;
     }
 
     private record LayoutFeeder(MeInputLayout layout) implements MeSmartPatternMultiplication.CapacityAwareFeeder {
@@ -377,17 +389,19 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
      * Long enough for a player to finish reconfiguring the machine.
      */
     static final int REFUSED_INPUT_RELEASE_TICKS = 200;
+    private static final int LANE_CHECK_TICKS = 20;
 
     /**
      * Returns queued inputs that can never be fed. A machine with nothing in any input has nothing
      * left to consume, so a craft it refuses in that state would keep the machine busy forever and
-     * block every other pattern (#29, #35). Crafts waiting behind leftovers are kept: those can
-     * still proceed once the leftovers are used up or dumped.
+     * block every other pattern (#29, #35). What the interface keeps stocked does not count, it never
+     * runs out. Crafts waiting behind leftovers are kept: those can still proceed once the leftovers
+     * are used up or dumped.
      */
     private boolean releaseInputsRefusedByEmptyMachine(MeInputLayout layout, boolean fed) {
         Level level = this.ownerTile.getLevel();
         if (level == null || fed || !this.smartPatternMultiplication.hasQueuedInputs()
-                || layout.contentStamp() != MeInputPort.EMPTY_STAMP) {
+                || !layout.holdsOnlySupplied()) {
             this.refusedWhileEmptySince = -1;
             return false;
         }
@@ -403,12 +417,40 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         if (hasOccupiedInputSlot()) {
             return false;
         }
-        List<AEKey> released = this.smartPatternMultiplication.releaseUnroutable(
-                oneCraft -> layout.maxAcceptedCopies(oneCraft) <= 0);
+        return releaseQueued(oneCraft -> layout.maxAcceptedCopies(oneCraft) <= 0);
+    }
+
+    /**
+     * Returns queued crafts that relied on the interface for an input it no longer supplies. Unlike
+     * above the machine may still hold the rest of that input, which nothing would ever use up.
+     */
+    private boolean releaseInputsWithoutLanes(MeInputLayout layout) {
+        Level level = this.ownerTile.getLevel();
+        long now = level == null ? 0 : level.getGameTime();
+        if (level == null || now < this.nextLaneCheck && this.nextLaneCheck - now <= LANE_CHECK_TICKS) {
+            return false;
+        }
+        this.nextLaneCheck = now + LANE_CHECK_TICKS;
+        if (!this.smartPatternMultiplication.hasUnroutable(oneCraft -> !layout.hasLanesFor(oneCraft))) {
+            this.withoutLanesSince = -1;
+            return false;
+        }
+        if (this.withoutLanesSince < 0 || now < this.withoutLanesSince) {
+            this.withoutLanesSince = now;
+        }
+        if (now - this.withoutLanesSince < REFUSED_INPUT_RELEASE_TICKS) {
+            return false;
+        }
+        this.withoutLanesSince = -1;
+        return releaseQueued(oneCraft -> !layout.hasLanesFor(oneCraft));
+    }
+
+    private boolean releaseQueued(Predicate<KeyCounter[]> unroutable) {
+        List<AEKey> released = this.smartPatternMultiplication.releaseUnroutable(unroutable);
         if (released.isEmpty()) {
             return false;
         }
-        MekEnergistics.LOGGER.warn("{} at {} is empty but cannot accept the queued inputs of {}; returning them to the "
+        MekEnergistics.LOGGER.warn("{} at {} cannot accept the queued inputs of {}; returning them to the "
                         + "ME network. Check the pattern, then cancel and restart the crafting job.",
                 patternOwnerName(), this.owner.getGridNodePosition(), released);
         this.owner.saveChanges();
@@ -418,14 +460,53 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
     /** The layout covers the current mode only; a mode switch can hide an input slot that is still filled. */
     private boolean hasOccupiedInputSlot() {
+        Set<AEKey> supplied = suppliedKeys();
         return this.ownerTile instanceof TileEntityMekanism machine
                 && MePatternSlotTransfer.machineSlots(machine, machine.getInventorySlots(null)).stream()
-                        .anyMatch(slot -> slot instanceof InputInventorySlot && !slot.isEmpty());
+                        .anyMatch(slot -> slot instanceof InputInventorySlot && !slot.isEmpty()
+                                && !supplied.contains(AEItemKey.of(slot.getStack())));
     }
 
     public final boolean hasPatternOutputBacklog(
             AeOutputMode mode) {
-        return hasOutputBacklog(mode, patternOutputPorts());
+        return hasOutputBacklog(mode, returnedOutputPorts());
+    }
+
+    /** What the interface keeps in the machine, so that patterns may leave it out. */
+    private Set<AEKey> suppliedKeys() {
+        if (!isInterfaceMode()) {
+            return Set.of();
+        }
+        if (this.cachedSuppliedKeys != null) {
+            return this.cachedSuppliedKeys;
+        }
+        Set<AEKey> keys = new HashSet<>(this.interfaceStock.config().keys());
+        for (AEKey key : List.copyOf(keys)) {
+            GenericStack converted = conversion(key);
+            if (converted != null) {
+                keys.add(converted.what());
+            }
+        }
+        this.cachedSuppliedKeys = keys;
+        return keys;
+    }
+
+    /** Everything that shares the inputs while patterns run beside the interface; null otherwise. */
+    @Nullable
+    private Set<AEKey> keysBesideSupply() {
+        if (isInterfaceOnly()) {
+            return null;
+        }
+        if (this.cachedKeysBesideSupply == null) {
+            this.cachedKeysBesideSupply = new HashSet<>(suppliedKeys());
+            this.cachedKeysBesideSupply.addAll(this.patternInputKeys);
+        }
+        return this.cachedKeysBesideSupply;
+    }
+
+    private void forgetSuppliedKeys() {
+        this.cachedSuppliedKeys = null;
+        this.cachedKeysBesideSupply = null;
     }
 
     private static boolean hasOutputBacklog(AeOutputMode mode, List<? extends MeOutputPort> outputs) {
@@ -441,7 +522,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
     public final boolean drainPatternOutputs(
             AeOutputMode mode) {
-        return drainOutputPorts(mode, patternOutputPorts());
+        return drainOutputPorts(mode, returnedOutputPorts());
     }
 
     /**
@@ -450,10 +531,12 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
      */
     protected final boolean processPatternModeTick(MeAeMachine machine, AeOutputMode mode, boolean sendUpdatePacket) {
         if (isInterfaceMode()) {
+            // Only the AE ticker supplies the machine.
             wakeAeTickerIfIdle();
-            return sendUpdatePacket;
-        }
-        if (this.interfaceStock.crafting().hasOrders()) {
+            if (isInterfaceOnly()) {
+                return sendUpdatePacket;
+            }
+        } else if (this.interfaceStock.crafting().hasOrders()) {
             // The interface upgrade was removed while an order was running.
             this.interfaceStock.crafting().cancelAll();
         }
@@ -478,7 +561,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             setSmartPatternMultiplicationEnabled(false);
             changed |= processSmartPatternViaAdapter();
             if (!this.smartPatternMultiplication.hasPendingWork()) {
-                changed |= processPassiveCrafting(true);
+                changed |= processPassiveCrafting(machine.getPassiveCraftingCards());
             }
         } else {
             changed |= processSmartPatternViaAdapter();
@@ -491,10 +574,12 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
     /** Work of one AE grid tick; shared by every owner family. */
     protected final boolean processOutputTick(AeOutputMode mode) {
-        if (isInterfaceMode()) {
-            return processInterfaceMode();
+        boolean changed = processInterfaceMode();
+        if (isInterfaceOnly()) {
+            // Crafts accepted before the pattern provider card was removed still enter the machine.
+            return processSmartPatternViaAdapter() || changed;
         }
-        boolean changed = drainPatternOutputs(mode);
+        changed |= drainPatternOutputs(mode);
         if (!hasPatternOutputBacklog(mode)) {
             changed |= processSmartPatternViaAdapter();
         }
@@ -502,8 +587,8 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     }
 
     protected final boolean hasOutputTickWork(AeOutputMode mode) {
-        return isInterfaceMode() ? hasInterfaceWork()
-                : this.smartPatternMultiplication.hasPendingWork() || hasPatternOutputBacklog(mode);
+        return this.smartPatternMultiplication.hasPendingWork() || hasInterfaceWork()
+                || !isInterfaceOnly() && hasPatternOutputBacklog(mode);
     }
 
     /**
@@ -637,7 +722,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
     /** Refills every local FE buffer before Mekanism evaluates machine work for this tick. */
     public final void refillLocalEnergyBuffers() {
-        if (isInterfaceMode()) {
+        if (isInterfaceOnly()) {
             return;
         }
         IGrid grid = getGrid();
@@ -650,7 +735,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     }
 
     public final boolean isSmartPatternMultiplicationEnabled() {
-        return !isInterfaceMode() && this.smartPatternMultiplication.isEnabled();
+        return !isInterfaceOnly() && this.smartPatternMultiplication.isEnabled();
     }
 
     public final void setSmartPatternMultiplicationEnabled(boolean enabled) {
@@ -666,25 +751,46 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         return passiveCraftingSettings;
     }
 
-    public final Boolean getClientPassiveCraftingEnabled() {
-        return clientPassiveCraftingEnabled;
+    public final Integer getClientPassiveCraftingCards() {
+        return clientPassiveCraftingCards;
     }
 
-    public final void setClientPassiveCraftingEnabled(boolean enabled) {
-        clientPassiveCraftingEnabled = enabled;
+    public final void setClientPassiveCraftingCards(int cards) {
+        clientPassiveCraftingCards = cards;
     }
 
-    /** True when the ME output interface upgrade drives this machine instead of pattern mode. */
+    private MeMachineMode machineMode() {
+        return this.owner instanceof MeAeMachine aeMachine ? MeAeMachine.modeOf(aeMachine) : MeMachineMode.PATTERN_PROVIDER;
+    }
+
+    /** True while the ME supply interface upgrade works, alone or beside the pattern provider. */
     public final boolean isInterfaceMode() {
-        return this.owner instanceof MeAeMachine aeMachine && MeAeMachine.modeOf(aeMachine).isOutputInterface();
+        return machineMode().isOutputInterface();
     }
 
-    public final Boolean getClientInterfaceMode() {
-        return this.clientInterfaceMode;
+    /** True while the ME supply interface upgrade has the machine to itself. */
+    public final boolean isInterfaceOnly() {
+        return machineMode().isInterfaceOnly();
     }
 
-    public final void setClientInterfaceMode(boolean enabled) {
-        this.clientInterfaceMode = enabled;
+    public final int machineModeId() {
+        return machineMode().ordinal();
+    }
+
+    /** The mode last sent to an open screen; the client does not always know the installed cards. */
+    public final MeMachineMode getClientMachineMode() {
+        return this.clientMachineMode;
+    }
+
+    public final void setClientMachineMode(int id) {
+        this.clientMachineMode = MeMachineMode.byId(id);
+    }
+
+    /** Called when an ME upgrade was installed or removed. */
+    public final void onUpgradesChanged() {
+        // With the interface card the node stays while the pattern provider card comes or goes.
+        this.nodeLifecycle.requestCraftingUpdate();
+        alertAeTicker();
     }
 
     public final MeInterfaceConfig getInterfaceConfig() {
@@ -716,33 +822,35 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         return isInterfaceMode() && (!this.interfaceStock.isEmpty()
                 || this.interfaceStock.config().hasConfiguredSlots()
                 || this.interfaceStock.crafting().hasOrders()
-                || hasOutputBacklog(AeOutputMode.ALL, interfaceOutputPorts()));
+                || isInterfaceOnly() && hasOutputBacklog(AeOutputMode.ALL, returnedOutputPorts()));
     }
 
     /**
-     * Outputs the interface returns to ME. An infuser lists its chemical tank as an output too, for
-     * converting items to chemicals; while that tank is fed, emptying it would undo the supply.
+     * Outputs that return to ME. An infuser lists its chemical tank as an output too, for converting
+     * items to chemicals; while the interface feeds that tank, emptying it would undo the supply.
      */
-    private List<? extends MeOutputPort> interfaceOutputPorts() {
-        MeInputLayout layout = patternInputLayout();
+    private List<? extends MeOutputPort> returnedOutputPorts() {
         List<? extends MeOutputPort> outputs = patternOutputPorts();
-        for (MeOutputPort output : outputs) {
-            if (layout.fills(output.container())) {
-                return outputs.stream().filter(port -> !layout.fills(port.container())).toList();
-            }
+        if (!isInterfaceMode()) {
+            return outputs;
         }
-        return outputs;
+        MeInputLayout layout = patternInputLayout();
+        if (this.returnedPortsOutputs != outputs || this.returnedPortsInputs != layout) {
+            this.cachedReturnedPorts = outputs.stream().filter(port -> !layout.fills(port.container())).toList();
+            this.returnedPortsOutputs = outputs;
+            this.returnedPortsInputs = layout;
+        }
+        return this.cachedReturnedPorts;
     }
 
-    /** Runs one interface-mode tick, then returns machine outputs to ME. */
+    /** Supplies the machine; with no patterns beside it the interface also returns the outputs. */
     public final boolean processInterfaceMode() {
         if (!isInterfaceMode()) {
             return false;
         }
         boolean changed = this.interfaceStock.process(getGrid(), this.ownerTile.getLevel(), patternInputLayout(),
-                isEnabledByRedstone());
-        changed |= drainOutputPorts(AeOutputMode.ALL, interfaceOutputPorts());
-        return changed;
+                isEnabledByRedstone(), keysBesideSupply());
+        return isInterfaceOnly() && drainOutputPorts(AeOutputMode.ALL, returnedOutputPorts()) || changed;
     }
 
     public final void setPassiveCraftingSettings(int intervalTicks, long multiplier) {
@@ -772,34 +880,56 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     /** What the machine's automation is doing or waiting for; null when there is nothing to tell. */
     @Nullable
     public final MeAutomationStatus automationStatus() {
+        MeAutomationStatus patterns = isInterfaceOnly() ? null : patternStatus();
+        if (!isInterfaceMode()) {
+            return patterns;
+        }
+        MeAutomationStatus supply = interfaceStatus();
+        return patterns == null || supply.kind().isProblem() ? supply : patterns;
+    }
+
+    /** Status of the interface window. */
+    public final MeAutomationStatus interfaceStatus() {
+        MeAutomationStatus shared = machineStatus();
+        return shared != null ? shared : this.interfaceStock.status();
+    }
+
+    /** Status of the pattern window. */
+    @Nullable
+    public final MeAutomationStatus patternStatus() {
+        MeAutomationStatus shared = machineStatus();
+        if (shared != null) {
+            return shared;
+        }
+        if (this.smartPatternMultiplication.hasPendingWork()) {
+            return MeAutomationStatus.of(MeAutomationStatus.Kind.MACHINE_FULL);
+        }
+        return hasPassiveCrafting() ? this.passiveCraftingSettings.status() : null;
+    }
+
+    private boolean hasPassiveCrafting() {
+        return this.owner instanceof MeAeMachine machine && machine.hasPassiveCraftingUpgrade();
+    }
+
+    /** What stops every upgrade of the machine at once, or null. */
+    @Nullable
+    private MeAutomationStatus machineStatus() {
         if (!getMainNode().isActive()) {
             return MeAutomationStatus.of(MeAutomationStatus.Kind.OFFLINE);
         }
-        AeOutputMode mode = isInterfaceMode() ? AeOutputMode.ALL : effectiveOutputMode();
-        for (MeOutputPort output : isInterfaceMode() ? interfaceOutputPorts() : patternOutputPorts()) {
+        AeOutputMode mode = isInterfaceOnly() ? AeOutputMode.ALL : effectiveOutputMode();
+        for (MeOutputPort output : returnedOutputPorts()) {
             AEKey key = output.amount() > 0 ? output.key() : null;
             if (key != null && outputModeAllows(mode, key) && getNetworkStorage(getGrid())
                     .insert(key, output.amount(), Actionable.SIMULATE, this.actionSource) <= 0) {
                 return MeAutomationStatus.of(MeAutomationStatus.Kind.OUTPUT_BLOCKED, key, output.amount());
             }
         }
-        boolean passive = this.owner instanceof MeAeMachine machine && machine.hasPassiveCraftingUpgrade();
-        if ((isInterfaceMode() || passive) && !isEnabledByRedstone()) {
-            return MeAutomationStatus.of(MeAutomationStatus.Kind.REDSTONE);
-        }
-        if (isInterfaceMode()) {
-            return this.interfaceStock.status();
-        }
-        if (this.smartPatternMultiplication.hasPendingWork()) {
-            return MeAutomationStatus.of(MeAutomationStatus.Kind.MACHINE_FULL);
-        }
-        return passive ? this.passiveCraftingSettings.status() : null;
+        return (isInterfaceMode() || hasPassiveCrafting()) && !isEnabledByRedstone()
+                ? MeAutomationStatus.of(MeAutomationStatus.Kind.REDSTONE) : null;
     }
 
-    protected final boolean processPassiveCrafting(boolean enabled) {
-        if (!enabled) {
-            return false;
-        }
+    private boolean processPassiveCrafting(int cards) {
         if (this.smartPatternMultiplication.isEnabled()) {
             setSmartPatternMultiplicationEnabled(false);
         }
@@ -817,7 +947,8 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             storage = new MePoweredStorage(storage, grid.getEnergyService());
         }
         boolean changed = MePassiveCraftingDispatcher.submitAvailable(
-                this.patterns, passiveCraftingSettings.multiplier(), this.ownerTile.getLevel(), storage,
+                this.patterns,
+                Math.min(passiveCraftingSettings.multiplier(), MePassiveCraftingSettings.copyLimit(cards)), this.ownerTile.getLevel(), storage,
                 this.actionSource, passiveMachine(grid.getEnergyService(),
                         grid.getStorageService()), this.passiveCraftingSettings);
         // A run that only moved leftovers into the recovery buffer must be saved as well.
@@ -856,10 +987,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
             @Override
             public GenericStack conversion(AEKey item) {
-                ChemicalStack chemical = item instanceof AEItemKey key && ownerTile.canHandleChemicals()
-                        ? ChemicalInventorySlot.getPotentialConversion(ownerTile.getLevel(), key.toStack(1))
-                        : ChemicalStack.EMPTY;
-                return chemical.isEmpty() ? null : new GenericStack(MekanismKey.of(chemical), chemical.getAmount());
+                return AbstractMeAeSupport.this.conversion(item);
             }
 
             @Override
@@ -885,6 +1013,15 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
                 return ((double) network.getCachedInventory().get(product) + this.held.get(product)) / Math.max(1, product.getAmountPerUnit());
             }
         };
+    }
+
+    /** The chemical one item turns into inside the machine, or null. */
+    @Nullable
+    private GenericStack conversion(AEKey item) {
+        ChemicalStack chemical = item instanceof AEItemKey key && this.ownerTile.canHandleChemicals()
+                ? ChemicalInventorySlot.getPotentialConversion(this.ownerTile.getLevel(), key.toStack(1))
+                : ChemicalStack.EMPTY;
+        return chemical.isEmpty() ? null : new GenericStack(MekanismKey.of(chemical), chemical.getAmount());
     }
 
     /** Everything in the machine's own slots and tanks: inputs being processed and finished outputs. */
@@ -1024,6 +1161,8 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         this.patterns.clear();
         this.patternLookup.clear();
         this.patternDefinitions.clear();
+        this.patternInputKeys.clear();
+        this.cachedKeysBesideSupply = null;
     }
 
     private void addPattern(IPatternDetails pattern) {
@@ -1032,6 +1171,12 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         if (pattern.getDefinition() != null) {
             this.patternDefinitions.add(pattern.getDefinition());
         }
+        for (IPatternDetails.IInput input : pattern.getInputs()) {
+            for (GenericStack possible : input.getPossibleInputs()) {
+                this.patternInputKeys.add(possible.what());
+            }
+        }
+        this.cachedKeysBesideSupply = null;
     }
 
     /**
@@ -1130,6 +1275,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         this.smartPatternMultiplication.loadConfig(tag);
         this.passiveCraftingSettings.load(tag, registries);
         this.interfaceStock.load(tag, registries);
+        forgetSuppliedKeys();
         this.visibleInPatternAccessTerminal = !tag.contains(TAG_TERMINAL_VISIBLE) || tag.getBoolean(TAG_TERMINAL_VISIBLE);
         this.patternTerminalName = MePatternTerminalNames.migrateLegacy(this.ownerTile, tag.getString(TAG_PATTERN_TERMINAL_NAME));
         loadNode(tag);

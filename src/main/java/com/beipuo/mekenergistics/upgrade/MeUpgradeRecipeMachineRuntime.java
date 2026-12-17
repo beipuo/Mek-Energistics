@@ -45,13 +45,13 @@ public final class MeUpgradeRecipeMachineRuntime {
 
         @Override
         public boolean isPatternInventoryEmpty() {
-            return MeUpgradeRecipeMachineRuntime.this.support.getPatternSlots().stream()
+            return MeUpgradeRecipeMachineRuntime.this.machine.getRecipeAeSupport().getPatternSlots().stream()
                     .allMatch(slot -> slot.getStack().isEmpty());
         }
 
         @Override
         public boolean isInterfaceInventoryEmpty() {
-            return MeUpgradeRecipeMachineRuntime.this.support.canRemoveInterfaceUpgrade();
+            return MeUpgradeRecipeMachineRuntime.this.machine.getRecipeAeSupport().canRemoveInterfaceUpgrade();
         }
 
         @Override
@@ -117,7 +117,8 @@ public final class MeUpgradeRecipeMachineRuntime {
     public void onMeUpgradeStateChanged() {
         this.tile.setChanged();
         invalidateCapabilities();
-        this.support.alertAeTicker();
+        // Native ME factories bring their own support object.
+        this.machine.getRecipeAeSupport().onUpgradesChanged();
     }
 
     private void markUpgradeDirty() {

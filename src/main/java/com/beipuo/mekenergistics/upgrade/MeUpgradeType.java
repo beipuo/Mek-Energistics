@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public enum MeUpgradeType {
     PATTERN_PROVIDER("me_pattern_provider", 1, "item.mekenergistics.upgrade_me_pattern_provider"),
-    PASSIVE_CRAFTING("me_passive_crafting", 1, "item.mekenergistics.upgrade_me_passive_crafting"),
+    PASSIVE_CRAFTING("me_passive_crafting", 4, "item.mekenergistics.upgrade_me_passive_crafting"),
     OUTPUT_INTERFACE("me_output_interface", 1, "item.mekenergistics.upgrade_me_output_interface");
 
     private final String serializedName;

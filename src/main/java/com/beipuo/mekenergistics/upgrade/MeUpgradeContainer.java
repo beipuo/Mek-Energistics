@@ -57,13 +57,8 @@ public final class MeUpgradeContainer {
 
     /** Derives the machine running mode from the installed upgrades. */
     public MeMachineMode mode() {
-        if (isInstalled(MeUpgradeType.OUTPUT_INTERFACE)) {
-            return MeMachineMode.OUTPUT_INTERFACE;
-        }
-        if (isInstalled(MeUpgradeType.PATTERN_PROVIDER)) {
-            return MeMachineMode.PATTERN_PROVIDER;
-        }
-        return MeMachineMode.NONE;
+        return MeMachineMode.of(isInstalled(MeUpgradeType.PATTERN_PROVIDER),
+                isInstalled(MeUpgradeType.OUTPUT_INTERFACE));
     }
 
     /** Installs one unit of {@code type} after validating support, prerequisites, limits and

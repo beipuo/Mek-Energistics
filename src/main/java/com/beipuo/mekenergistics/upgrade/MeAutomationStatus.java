@@ -32,6 +32,11 @@ public record MeAutomationStatus(Kind kind, @Nullable AEKey key, long amount) {
         Kind(ChatFormatting color) {
             this.color = color;
         }
+
+        /** Whether the player has to do something about it. */
+        public boolean isProblem() {
+            return this.color == ChatFormatting.DARK_RED;
+        }
     }
 
     public static MeAutomationStatus of(Kind kind) {

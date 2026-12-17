@@ -39,7 +39,7 @@ public record RequestInterfaceConfigPacket(BlockPos pos) implements CustomPacket
                 AbstractMeAeSupport<?> support = machine.getRecipeAeSupport();
                 PacketDistributor.sendToPlayer(player, new InterfaceConfigSyncPacket(this.pos,
                         support.getInterfaceConfig().toList(), support.getInterfaceInventory().toList(),
-                        support.isInterfaceAutoCrafting(), support.automationStatus().text()));
+                        support.isInterfaceAutoCrafting(), support.interfaceStatus().text()));
             });
         });
     }

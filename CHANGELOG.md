@@ -9,6 +9,8 @@ Features
 - ME Passive Crafting Upgrade: an optional stock target per machine. Crafting starts when the network holds less of a pattern's main output than the first number and stops at the second. Work already in the machine counts as stock. Off by default.
 - ME Passive Crafting Upgrade: a reserve per machine that stays in the network for every ingredient, and a pattern order: rotate (default), slot order, or lowest stock first.
 - ME Supply Interface Upgrade: optional auto-crafting. What the network does not hold at all is ordered from a crafting CPU once half of a slot is used up, so machines can feed each other. A failed order is tried again after 5 seconds, then at growing intervals up to a minute. Off by default.
+- The ME Supply Interface and the ME Pattern Provider upgrade can be installed together. The interface keeps some inputs stocked, such as a catalyst or a chemical, and patterns only contain the other ingredients. Passive crafting works with both. Each input holds the configured amount of what the interface supplies, at most half of its capacity, so complete patterns still fit. Queued crafts return to the network when the interface no longer supplies what they lack. The machine then runs on network power, uses the output setting of the pattern window and has both window buttons. Native ME machines need the pattern provider card too; with the interface card alone they run no patterns, as before.
+- Up to four ME Passive Crafting Upgrades per machine. One card still allows a multiplier of 64; every further card doubles the limit, up to 512.
 - The pattern and interface windows and Jade show what the upgrade is doing or waiting for, such as a missing ingredient, a reached stock target or a full network.
 - ME Output Interface Upgrade is now called **ME Supply Interface Upgrade**; the item ID is unchanged. It also supplies fluids and chemicals: right-click a slot of the window with a filled container to mark its contents.
 - Memory cards also copy the smart multiplication switch, the passive crafting settings and the interface configuration with its auto-crafting switch, and work on Mekanism and add-on machines with ME upgrades.
@@ -60,6 +62,8 @@ Existing save data and the public API are unchanged. Network packets were added,
 - ME 被动合成升级：每台机器可设库存目标。网络中样板主产物低于第一个数量时开始合成，达到第二个数量时停止；机器里正在加工的也计入库存。默认关闭。
 - ME 被动合成升级：每台机器可设保留数量，每种原料都会在网络中留下这么多；样板顺序可选轮流（默认）、按顺序或最缺优先。
 - ME 供料接口升级：可开启自动下单。网络中完全没有的材料，会在格内库存用掉一半后向合成处理器下单，几台机器可以互相供料。下单失败后 5 秒重试，之后间隔逐步延长，最长一分钟。默认关闭。
+- ME 供料接口升级可以和 ME 样板供应升级同时安装：接口常备一部分原料（如催化剂或化学品），样板只需写其余原料，被动合成也可一起使用。每个输入只保留设定数量的供料，且最多占一半容量，因此完整样板也能放入。接口不再供应所缺原料时，排队的合成原料会退回网络。此时机器使用网络供电，按样板窗口的输出设置退回产物，并同时显示两个窗口按钮。自带样板总成的 ME 机器也需要另装样板供应升级；只装接口升级时和以前一样不运行样板。
+- 每台机器最多可装 4 张 ME 被动合成升级。一张的倍率上限仍是 64，每多一张上限翻倍，最高 512。
 - 样板窗口、接口窗口和 Jade 会显示升级正在做什么或在等什么，例如缺少的原料、已达到库存目标、网络已满。
 - “ME 输出接口升级”更名为 **ME 供料接口升级**，物品 ID 不变。现在也能供应流体和化学品：手持装有内容物的容器右键窗口中的格子即可标记。
 - 记忆卡现在还会复制智能倍增开关、被动合成设置和接口配置（含自动下单开关），并可用于安装了 ME 升级的 Mekanism 及附属模组机器。

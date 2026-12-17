@@ -9,6 +9,7 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import appeng.api.stacks.KeyCounter;
 import appeng.blockentity.storage.MEChestBlockEntity;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
@@ -17,6 +18,7 @@ import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport;
 import com.beipuo.mekenergistics.upgrade.MeAutomationStatus;
+import com.beipuo.mekenergistics.upgrade.MeMekanismUpgrades;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingSettings;
 import com.beipuo.mekenergistics.upgrade.MePassiveOrder;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwner;
@@ -24,6 +26,7 @@ import com.beipuo.mekenergistics.upgrade.MeUpgradeType;
 import java.util.List;
 import me.ramidzkh.mekae2.ae2.MekanismKey;
 import mekanism.api.Upgrade;
+import mekanism.common.inventory.slot.InputInventorySlot;
 import mekanism.common.registries.MekanismChemicals;
 import mekanism.common.tile.base.TileEntityMekanism;
 import mekanism.common.tile.interfaces.IRedstoneControl.RedstoneControl;
@@ -32,6 +35,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
@@ -403,6 +408,235 @@ public final class MeUpgradeFeatureGameTests {
             support(helper, MACHINE).getInterfaceConfig().setStack(0,
                     new GenericStack(AEItemKey.of(item("mekanism:dust_iron")), 4));
         });
+    }
+
+    /** Patterns hold the metal only; the interface keeps the redstone, which becomes a chemical inside. */
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
+    public static void patternsLeaveOutWhatTheInterfaceSupplies(GameTestHelper helper) {
+        AEKey copper = AEItemKey.of(Items.COPPER_INGOT);
+        AEKey redstone = AEItemKey.of(Items.REDSTONE);
+        AEKey alloy = AEItemKey.of(item("mekanism:alloy_infused"));
+        setup(helper, "mekanism:metallurgic_infuser", AEItems.ITEM_CELL_1K.asItem());
+        helper.startSequence().thenExecuteAfter(1, () -> {
+                    preparePassive(helper);
+                    install(helper, MACHINE, MeUpgradeType.OUTPUT_INTERFACE);
+                    tile(helper, MACHINE).getComponent().addUpgrades(Upgrade.SPEED, 4);
+                    machine(helper, MACHINE).setAeOutputMode(AeOutputMode.ITEMS);
+                    machine(helper, MACHINE).getPatternSlots().getFirst().setStack(PatternDetailsHelper.encodeProcessingPattern(
+                            List.of(new GenericStack(copper, 1)), List.of(new GenericStack(alloy, 1))));
+                    support(helper, MACHINE).getInterfaceConfig().setStack(0, new GenericStack(redstone, 4));
+                })
+                .thenExecuteAfter(30, () -> {
+                    helper.assertTrue(machine(helper, MACHINE).isVisibleInTerminal()
+                            && machine(helper, MACHINE).getAvailablePatterns().size() == 1, "the patterns are switched off");
+                    seed(helper, copper, 4);
+                    seed(helper, redstone, 200);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(network(helper, alloy) == 4 && network(helper, copper) == 0,
+                        "alloy " + network(helper, alloy) + ", copper " + network(helper, copper)))
+                .thenExecuteAfter(20, () -> {
+                    helper.assertTrue(stock(helper) == 4, "the interface stopped supplying: " + stock(helper));
+                    helper.assertTrue(tile(helper, MACHINE).getChemicalTanks(null).getFirst().getStored() > 0,
+                            "the supplied chemical was taken out again");
+                }).thenSucceed();
+    }
+
+    /** A native combiner has one lane per input, and its own patterns rest beside the interface card alone. */
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
+    public static void patternProviderCardBringsBackNativePatternsBesideTheInterface(GameTestHelper helper) {
+        AEKey flint = AEItemKey.of(Items.FLINT);
+        AEKey cobblestone = AEItemKey.of(Items.COBBLESTONE);
+        AEKey gravel = AEItemKey.of(Items.GRAVEL);
+        setup(helper, "mekenergistics:me_combiner", AEItems.ITEM_CELL_1K.asItem());
+        helper.startSequence().thenExecuteAfter(1, () -> {
+                    machine(helper, MACHINE).getPatternSlots().getFirst().setStack(PatternDetailsHelper.encodeProcessingPattern(
+                            List.of(new GenericStack(flint, 1)), List.of(new GenericStack(gravel, 1))));
+                    install(helper, MACHINE, MeUpgradeType.OUTPUT_INTERFACE);
+                    support(helper, MACHINE).getInterfaceConfig().setStack(0, new GenericStack(cobblestone, 8));
+                })
+                .thenExecuteAfter(40, () -> {
+                    seed(helper, cobblestone, 100);
+                    helper.assertTrue(!craftable(helper, gravel), "the interface alone offers patterns");
+                    install(helper, MACHINE, MeUpgradeType.PATTERN_PROVIDER);
+                })
+                .thenExecuteAfter(40, () -> {
+                    helper.assertTrue(craftable(helper, gravel), "the second card did not bring the pattern back");
+                    var machine = machine(helper, MACHINE);
+                    KeyCounter input = new KeyCounter();
+                    input.add(flint, 1);
+                    helper.assertTrue(machine.pushPattern(machine.getAvailablePatterns().getFirst(),
+                            new KeyCounter[] {input}), "a pattern without the supplied input was refused");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(network(helper, gravel) == 1, "no gravel was made"))
+                .thenExecuteAfter(5, () -> {
+                    tile(helper, MACHINE).getComponent().removeUpgrade(MeMekanismUpgrades.patternProvider(), false);
+                    helper.assertTrue(support(helper, MACHINE).isInterfaceOnly(), "the card was not removed");
+                })
+                .thenExecuteAfter(10, () -> helper.assertTrue(!craftable(helper, gravel), "the pattern is still offered"))
+                .thenSucceed();
+    }
+
+    /** The supplied chemical never runs out, so it must not count as leftovers worth waiting for. */
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 400)
+    public static void impossibleCraftsReturnDespiteSuppliedInputs(GameTestHelper helper) {
+        AEKey dirt = AEItemKey.of(Items.DIRT);
+        AEKey redstone = AEItemKey.of(Items.REDSTONE);
+        setup(helper, "mekanism:metallurgic_infuser", AEItems.ITEM_CELL_1K.asItem());
+        helper.startSequence().thenExecuteAfter(1, () -> {
+                    install(helper, MACHINE, MeUpgradeType.PATTERN_PROVIDER);
+                    install(helper, MACHINE, MeUpgradeType.OUTPUT_INTERFACE);
+                    support(helper, MACHINE).getInterfaceConfig().setStack(0, new GenericStack(redstone, 4));
+                })
+                .thenExecuteAfter(30, () -> seed(helper, redstone, 200))
+                .thenExecuteAfter(40, () -> {
+                    var registries = helper.getLevel().registryAccess();
+                    CompoundTag input = new CompoundTag();
+                    input.put("Input", GenericStack.writeTag(registries, new GenericStack(dirt, 1)));
+                    ListTag inputs = new ListTag();
+                    inputs.add(input);
+                    CompoundTag entry = new CompoundTag();
+                    entry.putLong("Remaining", 3);
+                    entry.put("Definition", GenericStack.writeTag(registries, new GenericStack(dirt, 1)));
+                    entry.put("Inputs", inputs);
+                    ListTag pending = new ListTag();
+                    pending.add(entry);
+                    CompoundTag saved = new CompoundTag();
+                    support(helper, MACHINE).saveSlots(saved, registries);
+                    saved.put("SmartPatternMultiplicationPending", pending);
+                    support(helper, MACHINE).loadSlots(saved, registries);
+                    helper.assertTrue(support(helper, MACHINE).isPatternBusy(), "the craft was not queued");
+                    helper.assertTrue(tile(helper, MACHINE).getChemicalTanks(null).getFirst().getStored() > 0, "nothing supplied");
+                })
+                .thenExecuteAfter(250, () -> helper.assertTrue(network(helper, dirt) == 3
+                        && !support(helper, MACHINE).isPatternBusy(), "the machine is blocked for good")).thenSucceed();
+    }
+
+    /** Green dye fits both slots of a combiner and blue dye only the first, so the interface must use the second. */
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
+    public static void interfaceKeepsTheOnlySlotOfThePatternFree(GameTestHelper helper) {
+        suppliedCombiner(helper, Items.GREEN_DYE, List.of(Items.BLUE_DYE), Items.CYAN_DYE, 4, true);
+    }
+
+    /** The other way round: red dye arrives first and must not take the only slot of blue dye. */
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
+    public static void patternsKeepTheOnlySlotOfTheSupplyFree(GameTestHelper helper) {
+        suppliedCombiner(helper, Items.BLUE_DYE, List.of(Items.RED_DYE), Items.PURPLE_DYE, 4, false);
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
+    public static void completePatternsStillFitBesideTheSupply(GameTestHelper helper) {
+        suppliedCombiner(helper, Items.COBBLESTONE, List.of(Items.FLINT, Items.COBBLESTONE), Items.GRAVEL, 1, true);
+    }
+
+    private static void suppliedCombiner(GameTestHelper helper, Item supplied, List<Item> inputs, Item output,
+            int perCraft, boolean supplyFirst) {
+        setup(helper, "mekanism:combiner", AEItems.ITEM_CELL_1K.asItem());
+        Runnable seedSupply = () -> seed(helper, AEItemKey.of(supplied), 200);
+        Runnable seedInput = () -> seed(helper, AEItemKey.of(inputs.getFirst()), 4);
+        helper.startSequence().thenExecuteAfter(1, () -> {
+                    preparePassive(helper);
+                    install(helper, MACHINE, MeUpgradeType.OUTPUT_INTERFACE);
+                    tile(helper, MACHINE).getComponent().addUpgrades(Upgrade.SPEED, 8);
+                    machine(helper, MACHINE).setAeOutputMode(AeOutputMode.ITEMS);
+                    machine(helper, MACHINE).getPatternSlots().getFirst().setStack(PatternDetailsHelper.encodeProcessingPattern(
+                            inputs.stream().map(item -> new GenericStack(AEItemKey.of(item), 1)).toList(),
+                            List.of(new GenericStack(AEItemKey.of(output), perCraft))));
+                    support(helper, MACHINE).getInterfaceConfig().setStack(0, new GenericStack(AEItemKey.of(supplied), 64));
+                })
+                .thenExecuteAfter(40, supplyFirst ? seedSupply : seedInput)
+                .thenExecuteAfter(60, supplyFirst ? seedInput : seedSupply)
+                .thenWaitUntil(() -> helper.assertTrue(network(helper, AEItemKey.of(output)) == 4L * perCraft,
+                        "products " + network(helper, AEItemKey.of(output)))).thenSucceed();
+    }
+
+    /** The cobblestone left in the machine is of no use to the flint once nothing supplies more of it. */
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 600)
+    public static void queuedCraftsReturnWhenTheSupplyIsCleared(GameTestHelper helper) {
+        AEKey flint = AEItemKey.of(Items.FLINT);
+        AEKey cobblestone = AEItemKey.of(Items.COBBLESTONE);
+        setup(helper, "mekenergistics:me_combiner", AEItems.ITEM_CELL_1K.asItem());
+        helper.startSequence().thenExecuteAfter(1, () -> {
+                    install(helper, MACHINE, MeUpgradeType.OUTPUT_INTERFACE);
+                    install(helper, MACHINE, MeUpgradeType.PATTERN_PROVIDER);
+                    tile(helper, MACHINE).setControlType(RedstoneControl.HIGH);
+                    machine(helper, MACHINE).getPatternSlots().getFirst().setStack(PatternDetailsHelper.encodeProcessingPattern(
+                            List.of(new GenericStack(flint, 1)), List.of(new GenericStack(AEItemKey.of(Items.GRAVEL), 1))));
+                    support(helper, MACHINE).getInterfaceConfig().setStack(0, new GenericStack(cobblestone, 8));
+                    machine(helper, MACHINE).setSmartPatternMultiplicationEnabled(true);
+                    tile(helper, MACHINE).getInventorySlots(null).stream().filter(InputInventorySlot.class::isInstance)
+                            .skip(1).findFirst().orElseThrow().setStack(new ItemStack(Items.COBBLESTONE, 8));
+                })
+                .thenExecuteAfter(40, () -> {
+                    var machine = machine(helper, MACHINE);
+                    KeyCounter input = new KeyCounter();
+                    input.add(flint, 100);
+                    helper.assertTrue(support(helper, MACHINE).enqueueSmartPattern(machine.getAvailablePatterns().getFirst(),
+                            new KeyCounter[] {input}), "the crafts were not queued");
+                })
+                .thenExecuteAfter(40, () -> {
+                    helper.assertTrue(support(helper, MACHINE).isPatternBusy(), "nothing waits");
+                    support(helper, MACHINE).getInterfaceConfig().setStack(0, null);
+                })
+                .thenExecuteAfter(100, () -> helper.assertTrue(support(helper, MACHINE).isPatternBusy(),
+                        "there is no time left to set up the interface again"))
+                .thenExecuteAfter(200, () -> helper.assertTrue(!support(helper, MACHINE).isPatternBusy()
+                        && network(helper, flint) == 36, "flint returned: " + network(helper, flint))).thenSucceed();
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 200)
+    public static void furtherPassiveCardsRaiseTheLimit(GameTestHelper helper) {
+        AEKey ore = AEItemKey.of(Items.IRON_ORE);
+        setup(helper, "mekanism:ultimate_enriching_factory", AEItems.ITEM_CELL_1K.asItem());
+        long[] left = new long[1];
+        helper.startSequence().thenExecuteAfter(1, () -> {
+                    preparePassive(helper);
+                    support(helper, MACHINE).setPassiveCraftingSettings(40, 1_000);
+                })
+                .thenExecuteAfter(30, () -> seed(helper, ore, 1_000))
+                .thenExecuteAfter(40, () -> {
+                    helper.assertTrue(network(helper, ore) == 936, "one card took " + (1_000 - network(helper, ore)));
+                    for (int card = 2; card <= 4; card++) {
+                        install(helper, MACHINE, MeUpgradeType.PASSIVE_CRAFTING);
+                    }
+                    helper.assertTrue(tile(helper, MACHINE).getComponent().addUpgrades(MeMekanismUpgrades.passiveCrafting(), 1) == 0,
+                            "a fifth card was accepted");
+                    var registries = helper.getLevel().registryAccess();
+                    tile(helper, MACHINE).getInventorySlots(null).forEach(slot -> {
+                        if (slot instanceof InputInventorySlot) {
+                            slot.setEmpty();
+                        }
+                    });
+                    support(helper, MACHINE).setPassiveCraftingSettings(40, 1_000);
+                    var saved = tile(helper, MACHINE).saveWithFullMetadata(registries);
+                    helper.assertTrue(saved.toString().contains("me_passive_crafting:4"), "the cards are not saved");
+                    left[0] = network(helper, ore);
+                })
+                .thenExecuteAfter(60, () -> helper.assertTrue(left[0] - network(helper, ore) == 512,
+                        "four cards took " + (left[0] - network(helper, ore)))).thenSucceed();
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 60)
+    public static void memoryCardCopiesPatternsAndInterfaceTogether(GameTestHelper helper) {
+        setup(helper, "mekanism:enrichment_chamber", AEItems.ITEM_CELL_1K.asItem());
+        helper.setBlock(SECOND, block("mekanism:enrichment_chamber"));
+        helper.startSequence().thenExecuteAfter(1, () -> {
+            GenericStack ore = new GenericStack(AEItemKey.of(Items.GOLD_ORE), 5);
+            preparePassive(helper);
+            install(helper, MACHINE, MeUpgradeType.OUTPUT_INTERFACE);
+            support(helper, MACHINE).getInterfaceConfig().setStack(2, ore);
+            support(helper, MACHINE).setPassiveReserve(9, MePassiveOrder.IN_ORDER);
+            for (MeUpgradeType type : List.of(MeUpgradeType.PATTERN_PROVIDER, MeUpgradeType.OUTPUT_INTERFACE, MeUpgradeType.PASSIVE_CRAFTING)) {
+                install(helper, SECOND, type);
+            }
+            copy(helper, MACHINE, SECOND);
+            helper.assertTrue(ore.equals(support(helper, SECOND).getInterfaceConfig().getStack(2)), "interface not copied");
+            helper.assertTrue(!machine(helper, SECOND).getPatternSlots().getFirst().isEmpty(), "pattern not copied");
+            helper.assertTrue(support(helper, SECOND).getPassiveCraftingSettings().reserve() == 9, "settings not copied");
+        }).thenSucceed();
+    }
+
+    private static boolean craftable(GameTestHelper helper, AEKey key) {
+        return machine(helper, MACHINE).getMainNode().getNode().getGrid().getCraftingService().isCraftable(key);
     }
 
     private static boolean cpuBusy(GameTestHelper helper) {

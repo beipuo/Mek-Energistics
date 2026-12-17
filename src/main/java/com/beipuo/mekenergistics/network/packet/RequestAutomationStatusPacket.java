@@ -31,7 +31,7 @@ public record RequestAutomationStatusPacket(BlockPos pos) implements CustomPacke
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
                 ServerPacketTarget.find(player, this.pos, MeAeMachine.class).ifPresent(machine -> {
-                    MeAutomationStatus status = machine.getRecipeAeSupport().automationStatus();
+                    MeAutomationStatus status = machine.getRecipeAeSupport().patternStatus();
                     PacketDistributor.sendToPlayer(player, new AutomationStatusPacket(this.pos,
                             Optional.ofNullable(status).map(MeAutomationStatus::text)));
                 });
