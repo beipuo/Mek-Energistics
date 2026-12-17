@@ -48,23 +48,113 @@ final class SmartPatternRequest {
         return copies <= 0 ? null : new SmartPatternRequest(details.getDefinition(), oneCraft, copies);
     }
 
-    SmartPatternRequestKey key() { return key; }
-    AEKey definition() { return definition; }
-    List<GenericStack> inputs() { return inputs; }
-    long remaining() { return remaining; }
-    boolean merge(SmartPatternRequest other) { if (other.remaining > Long.MAX_VALUE - remaining) return false; remaining += other.remaining; return true; }
-    void remove(long copies) { remaining -= copies; }
-    Iterable<AEKey> inputKeys() { Set<AEKey> keys = new LinkedHashSet<>(); for (GenericStack input : inputs) keys.add(input.what()); return keys; }
-    KeyCounter[] toKeyCounters(long copies) { return copies == 1 ? oneCopyInputs : createKeyCounters(inputs, copies); }
-    long maxAcceptedBy(MeSmartPatternMultiplication.Feeder feeder) { if (!(feeder instanceof MeSmartPatternMultiplication.CapacityAwareFeeder c)) return Long.MAX_VALUE; long accepted = c.maxAcceptedCopies(oneCopyInputs); return accepted <= 0 ? 0 : accepted; }
-    long nextBatchAttempt() { long max = Math.min(remaining, maxBatchCopies); return preferredBatch <= 0 ? max : Math.max(1, Math.min(max, preferredBatch)); }
-    void recordSuccessfulBatch(long copies) { if (copies <= 0) return; if (copies >= maxBatchCopies || copies > Long.MAX_VALUE / 2) preferredBatch = maxBatchCopies; else preferredBatch = Math.max(copies + 1, copies * 2); }
-    void recordFailedBatch(long copies) { if (copies <= 1) { preferredBatch = 1; return; } long reduced = copies / 2; if (preferredBatch <= 0 || preferredBatch >= copies) preferredBatch = Math.max(1, reduced); }
+    SmartPatternRequestKey key() {
+        return this.key;
+    }
 
-    private static KeyCounter[] createKeyCounters(List<GenericStack> inputs, long copies) { KeyCounter[] result = new KeyCounter[inputs.size()]; for (int i=0;i<inputs.size();i++) { GenericStack input=inputs.get(i); KeyCounter counter=new KeyCounter(); counter.add(input.what(), MePendingPatternStore.scaleAmountClamped(input.amount(), copies)); result[i]=counter; } return result; }
-    private static long calculateMaxBatchCopies(List<GenericStack> inputs) { long max=Long.MAX_VALUE; for (GenericStack input:inputs) { if (input.amount()<=0) return 1; if (input.what() instanceof AEItemKey || input.what() instanceof AEFluidKey) max=Math.min(max,Integer.MAX_VALUE/input.amount()); max=Math.min(max,Long.MAX_VALUE/input.amount()); } return Math.max(1,max); }
-    @Nullable private static Object2LongMap.Entry<AEKey> singleEntry(KeyCounter counter) { return counter == null || counter.size()!=1 ? null : counter.getFirstEntry(); }
-    private static long inputAmountPerCraft(IPatternDetails.IInput input, AEKey key) { long multiplier=Math.max(1,input.getMultiplier()); for (GenericStack possible:input.getPossibleInputs()) if (possible!=null && possible.what().equals(key) && possible.amount()>0) return possible.amount() > Long.MAX_VALUE / multiplier ? 0 : possible.amount()*multiplier; return 0; }
+    AEKey definition() {
+        return this.definition;
+    }
+
+    List<GenericStack> inputs() {
+        return this.inputs;
+    }
+
+    long remaining() {
+        return this.remaining;
+    }
+
+    /** Returns false, leaving both requests untouched, when the combined count would overflow. */
+    boolean merge(SmartPatternRequest other) {
+        if (other.remaining > Long.MAX_VALUE - this.remaining) {
+            return false;
+        }
+        this.remaining += other.remaining;
+        return true;
+    }
+
+    void remove(long copies) {
+        this.remaining -= copies;
+    }
+
+    Set<AEKey> inputKeys() {
+        Set<AEKey> keys = new LinkedHashSet<>();
+        for (GenericStack input : this.inputs) {
+            keys.add(input.what());
+        }
+        return keys;
+    }
+
+    KeyCounter[] toKeyCounters(long copies) {
+        return copies == 1 ? this.oneCopyInputs : createKeyCounters(this.inputs, copies);
+    }
+
+    long maxAcceptedBy(MeSmartPatternMultiplication.Feeder feeder) {
+        return feeder instanceof MeSmartPatternMultiplication.CapacityAwareFeeder capacityAware
+                ? Math.max(0, capacityAware.maxAcceptedCopies(this.oneCopyInputs)) : Long.MAX_VALUE;
+    }
+
+    long nextBatchAttempt() {
+        long max = Math.min(this.remaining, this.maxBatchCopies);
+        return this.preferredBatch <= 0 ? max : Math.max(1, Math.min(max, this.preferredBatch));
+    }
+
+    void recordSuccessfulBatch(long copies) {
+        if (copies <= 0) {
+            return;
+        }
+        this.preferredBatch = copies >= this.maxBatchCopies || copies > Long.MAX_VALUE / 2
+                ? this.maxBatchCopies : Math.max(copies + 1, copies * 2);
+    }
+
+    void recordFailedBatch(long copies) {
+        if (copies <= 1) {
+            this.preferredBatch = 1;
+        } else if (this.preferredBatch <= 0 || this.preferredBatch >= copies) {
+            this.preferredBatch = Math.max(1, copies / 2);
+        }
+    }
+
+    private static KeyCounter[] createKeyCounters(List<GenericStack> inputs, long copies) {
+        KeyCounter[] result = new KeyCounter[inputs.size()];
+        for (int i = 0; i < result.length; i++) {
+            GenericStack input = inputs.get(i);
+            result[i] = new KeyCounter();
+            result[i].add(input.what(), MePendingPatternStore.scaleAmountClamped(input.amount(), copies));
+        }
+        return result;
+    }
+
+    private static long calculateMaxBatchCopies(List<GenericStack> inputs) {
+        long max = Long.MAX_VALUE;
+        for (GenericStack input : inputs) {
+            if (input.amount() <= 0) {
+                return 1;
+            }
+            boolean intSized = input.what() instanceof AEItemKey || input.what() instanceof AEFluidKey;
+            max = Math.min(max, (intSized ? Integer.MAX_VALUE : Long.MAX_VALUE) / input.amount());
+        }
+        return Math.max(1, max);
+    }
+
+    @Nullable
+    private static Object2LongMap.Entry<AEKey> singleEntry(KeyCounter counter) {
+        return counter == null || counter.size() != 1 ? null : counter.getFirstEntry();
+    }
+
+    private static long inputAmountPerCraft(IPatternDetails.IInput input, AEKey key) {
+        long multiplier = Math.max(1, input.getMultiplier());
+        for (GenericStack possible : input.getPossibleInputs()) {
+            if (possible != null && possible.what().equals(key) && possible.amount() > 0) {
+                return possible.amount() > Long.MAX_VALUE / multiplier ? 0 : possible.amount() * multiplier;
+            }
+        }
+        return 0;
+    }
 }
 
-record SmartPatternRequestKey(AEKey definition, List<GenericStack> inputs) { SmartPatternRequestKey { inputs=List.copyOf(inputs); } }
+record SmartPatternRequestKey(AEKey definition, List<GenericStack> inputs) {
+    SmartPatternRequestKey {
+        inputs = List.copyOf(inputs);
+    }
+}

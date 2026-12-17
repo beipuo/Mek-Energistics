@@ -48,11 +48,19 @@ public final class MePatternSlotTransfer {
         if (patternSlots == null || tag.isEmpty()) {
             return;
         }
-        for (int i = 0; i < patternSlots.size(); i++) {
-            String key = TAG_PATTERN_SLOT + i;
-            if (tag.contains(key)) {
-                patternSlots.get(i).deserializeNBT(registries, tag.getCompound(key));
+        Runnable restore = () -> {
+            for (int i = 0; i < patternSlots.size(); i++) {
+                String key = TAG_PATTERN_SLOT + i;
+                if (tag.contains(key)) {
+                    patternSlots.get(i).deserializeNBT(registries, tag.getCompound(key));
+                }
             }
+        };
+        AbstractMeAeSupport<?> support = tile instanceof MeAeMachine machine ? machine.getRecipeAeSupport() : null;
+        if (support == null) {
+            restore.run();
+        } else {
+            support.updatePatternSlots(restore);
         }
     }
 

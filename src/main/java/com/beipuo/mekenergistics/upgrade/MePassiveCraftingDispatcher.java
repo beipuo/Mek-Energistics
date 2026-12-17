@@ -96,8 +96,8 @@ public final class MePassiveCraftingDispatcher {
                 continue;
             }
             long inserted = storage.insert(entry.key(), amount, Actionable.MODULATE, source);
+            changed |= inserted > 0;
             if (inserted >= amount) {
-                changed = true;
                 settings.recordBufferFlush();
             } else {
                 settings.bufferRemainder(entry.key(), amount - inserted);
@@ -129,8 +129,11 @@ public final class MePassiveCraftingDispatcher {
             for (GenericStack possible : input.getPossibleInputs()) {
                 if (possible == null || possible.what() == null || !input.isValid(possible.what(), level)) continue;
                 AEKey key = possible.what();
-                long available = storage.extract(key, Long.MAX_VALUE, Actionable.SIMULATE, source);
-                long amount = Math.min(required, Math.max(0, available - reserved.getOrDefault(key, 0L)));
+                // Ask only for what this plan needs; an unbounded request walks every storage cell.
+                long alreadyReserved = reserved.getOrDefault(key, 0L);
+                long wanted = required > Long.MAX_VALUE - alreadyReserved ? Long.MAX_VALUE : required + alreadyReserved;
+                long available = storage.extract(key, wanted, Actionable.SIMULATE, source);
+                long amount = Math.min(required, Math.max(0, available - alreadyReserved));
                 if (amount > 0) {
                     result[index].add(key, amount);
                     reserved.merge(key, amount, Long::sum);

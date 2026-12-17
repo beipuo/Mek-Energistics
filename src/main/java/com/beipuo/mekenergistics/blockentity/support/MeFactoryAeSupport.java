@@ -51,24 +51,7 @@ public final class MeFactoryAeSupport extends AbstractMeAeSupport<MeFactoryAeMac
 
     /** Processes all I/O declared by the factory owner through the common adapter. */
     public boolean processPatternIo(boolean sendUpdatePacket) {
-        if (isInterfaceMode()) {
-            wakeAeTickerIfIdle();
-            return sendUpdatePacket;
-        }
-        AeOutputMode mode = effectiveOutputMode();
-        boolean changed = drainPatternOutputs(mode) || sendUpdatePacket;
-        if (!hasPatternOutputBacklog(mode)) {
-            if (this.owner.hasPassiveCraftingUpgrade()) {
-                setSmartPatternMultiplicationEnabled(false);
-                changed |= processSmartPatternViaAdapter();
-                if (!this.smartPatternMultiplication.hasPendingWork()) {
-                    changed |= processPassiveCrafting(true);
-                }
-            } else {
-                changed |= processSmartPatternViaAdapter();
-            }
-        }
-        return changed;
+        return processPatternModeTick(this.owner, effectiveOutputMode(), sendUpdatePacket);
     }
 
     public AeOutputMode getAeOutputMode() {
@@ -108,26 +91,12 @@ public final class MeFactoryAeSupport extends AbstractMeAeSupport<MeFactoryAeMac
 
     @Override
     protected boolean hasAeOutputWork() {
-        if (isInterfaceMode()) {
-            return hasInterfaceWork();
-        }
-        if (hasPatternOutputBacklog(effectiveOutputMode())) {
-            return true;
-        }
-        return this.smartPatternMultiplication.hasPendingWork();
+        return hasOutputTickWork(effectiveOutputMode());
     }
 
     @Override
     protected boolean processAeOutputWork() {
-        if (isInterfaceMode()) {
-            return processInterfaceMode();
-        }
-        AeOutputMode mode = effectiveOutputMode();
-        boolean changed = drainPatternOutputs(mode);
-        if (!hasPatternOutputBacklog(mode)) {
-            changed |= processSmartPatternViaAdapter();
-        }
-        return changed;
+        return processOutputTick(effectiveOutputMode());
     }
 
     private AeOutputMode effectiveOutputMode() {

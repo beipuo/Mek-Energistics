@@ -35,6 +35,12 @@ public record MeInputLayout(List<? extends MeInputPort> ports,
         return this.ports.isEmpty() && this.lanes.isEmpty();
     }
 
+    /** Fingerprint of everything held by the inputs; see {@link MeInputPort#contentStamp()}. */
+    public long contentStamp() {
+        return this.lanes.isEmpty() ? MeInputPort.combineStamps(this.ports)
+                : MeInputPort.combineStamps(() -> this.lanes.stream().<MeInputPort>flatMap(List::stream).iterator());
+    }
+
     public boolean route(KeyCounter[] inputs) {
         if (isEmpty()) {
             return false;

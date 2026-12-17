@@ -28,21 +28,12 @@ public final class MeMekanismMachineAeSupport extends AbstractMeAeSupport<MeMeka
 
     @Override
     protected boolean hasAeOutputWork() {
-        if (isInterfaceMode()) {
-            return hasInterfaceWork();
-        }
-        return this.smartPatternMultiplication.hasPendingWork()
-                || hasPatternOutputBacklog(this.owner.getAeOutputMode());
+        return hasOutputTickWork(this.owner.getAeOutputMode());
     }
 
     @Override
     protected boolean processAeOutputWork() {
-        if (isInterfaceMode()) {
-            return processInterfaceMode();
-        }
-        AeOutputMode mode = this.owner.getAeOutputMode();
-        boolean changed = drainPatternOutputs(mode);
-        return hasPatternOutputBacklog(mode) ? changed : processSmartPatternViaAdapter() || changed;
+        return processOutputTick(this.owner.getAeOutputMode());
     }
 
     /** Called from the block entity tick: this machine drains outputs through the AE ticker only. */

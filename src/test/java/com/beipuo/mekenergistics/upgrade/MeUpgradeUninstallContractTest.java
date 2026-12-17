@@ -89,9 +89,12 @@ class MeUpgradeUninstallContractTest {
     void recoveryBufferBlocksInterfaceRemoval() throws IOException {
         String support = Files.readString(Path.of(
                 "src/main/java/com/beipuo/mekenergistics/blockentity/support/AbstractMeAeSupport.java"));
+        String stock = Files.readString(Path.of(
+                "src/main/java/com/beipuo/mekenergistics/blockentity/support/MeInterfaceStock.java"));
         String owner = Files.readString(Path.of(
                 "src/main/java/com/beipuo/mekenergistics/upgrade/MeUpgradeStateOwner.java"));
-        assertTrue(support.contains("return this.interfaceInventory.isEmpty() && !hasInterfaceRecovery();"));
+        assertTrue(support.contains("return this.interfaceStock.isEmpty();"));
+        assertTrue(stock.contains("return this.inventory.isEmpty() && !hasRecovery();"));
         assertTrue(owner.contains("machine.getRecipeAeSupport().canRemoveInterfaceUpgrade()"));
     }
 

@@ -20,6 +20,7 @@ public final class MeMachineIoAdapter {
     private static final MeInputPort UNAVAILABLE_INPUT = new MeInputPort() {
         @Override public boolean supports(AEKey key) { return false; }
         @Override public long insert(AEKey key, long amount, Action action) { return 0; }
+        @Override public long contentStamp() { return EMPTY_STAMP; }
         @Override public Object snapshot() { return null; }
         @Override public void restore(Object snapshot) { }
     };
@@ -62,6 +63,11 @@ public final class MeMachineIoAdapter {
                 ItemStack offered = probe.copyWithCount(offeredAmount);
                 ItemStack remainder = slot.insertItem(offered, action, automationType);
                 return Math.max(0, Math.min(offeredAmount, offered.getCount() - remainder.getCount()));
+            }
+
+            @Override
+            public long contentStamp() {
+                return MeInputPort.stampOf(slot.getStack().getItem(), slot.getCount());
             }
 
             @Override
@@ -119,6 +125,11 @@ public final class MeMachineIoAdapter {
             }
 
             @Override
+            public long contentStamp() {
+                return MeInputPort.combineStamps(inputPorts);
+            }
+
+            @Override
             public Object snapshot() {
                 List<Object> snapshot = new ArrayList<>(inputPorts.size());
                 for (MeInputPort inputPort : inputPorts) {
@@ -159,6 +170,11 @@ public final class MeMachineIoAdapter {
             }
 
             @Override
+            public long contentStamp() {
+                return MeInputPort.stampOf(tank.getStack().getChemical(), tank.getStored());
+            }
+
+            @Override
             public Object snapshot() {
                 return tank.getStack().copy();
             }
@@ -188,6 +204,11 @@ public final class MeMachineIoAdapter {
                 FluidStack offered = fluidKey.toStack((int) amount);
                 FluidStack remainder = tank.insert(offered, action, AutomationType.INTERNAL);
                 return offered.getAmount() - remainder.getAmount();
+            }
+
+            @Override
+            public long contentStamp() {
+                return MeInputPort.stampOf(tank.getFluid().getFluid(), tank.getFluidAmount());
             }
 
             @Override

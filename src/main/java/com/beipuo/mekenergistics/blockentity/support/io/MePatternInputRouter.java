@@ -5,10 +5,12 @@ import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.KeyCounter;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongPredicate;
 import mekanism.api.Action;
 import me.ramidzkh.mekae2.ae2.MekanismKey;
 
@@ -35,9 +37,9 @@ public final class MePatternInputRouter {
         List<Insertion> plan = new ArrayList<>();
         boolean assigned = requestList.size() == 1
                 ? assignSingle(requestList.get(0), ports, plan,
-                        new java.util.IdentityHashMap<>(), new java.util.IdentityHashMap<>())
+                        new IdentityHashMap<>(), new IdentityHashMap<>())
                 : assign(requestList, 0, requestList.get(0).getValue(),
-                        ports, plan, 0, new java.util.IdentityHashMap<>(), new java.util.IdentityHashMap<>());
+                        ports, plan, 0, new IdentityHashMap<>(), new IdentityHashMap<>());
         if (!assigned) {
             return false;
         }
@@ -51,25 +53,13 @@ public final class MePatternInputRouter {
      */
     public static boolean routeLanes(KeyCounter[] laneInputs,
             List<? extends List<? extends MeInputPort>> lanePorts) {
-        if (laneInputs == null || lanePorts == null || laneInputs.length == 0
-                || laneInputs.length != lanePorts.size()) {
+        if (!validLanes(laneInputs, lanePorts)) {
             return false;
         }
 
         List<Insertion> plan = new ArrayList<>();
-        for (List<? extends MeInputPort> ports : lanePorts) {
-            if (ports == null || ports.isEmpty()) {
-                return false;
-            }
-            for (MeInputPort port : ports) {
-                if (port == null) {
-                    return false;
-                }
-            }
-        }
-
         boolean assigned = assignLanes(laneInputs, lanePorts, 0, plan,
-                new java.util.IdentityHashMap<>(), new java.util.IdentityHashMap<>());
+                new IdentityHashMap<>(), new IdentityHashMap<>());
         return assigned && executePlan(plan);
     }
 
@@ -95,50 +85,70 @@ public final class MePatternInputRouter {
             }
             return capacity / request.getValue();
         }
-        if (!canRoute(oneCraftInputs, ports)) {
-            return 0;
+        long upperBound = Long.MAX_VALUE;
+        for (Map.Entry<AEKey, Long> request : requests.entrySet()) {
+            upperBound = Math.min(upperBound, combinedCapacity(request.getKey(), ports) / request.getValue());
         }
-        long low = 1;
-        long high = 2;
-        while (high > low && high < Long.MAX_VALUE
-                && canRoute(scale(oneCraftInputs, high), ports)) {
-            low = high;
-            high = high > Long.MAX_VALUE / 2 ? Long.MAX_VALUE : high * 2;
-        }
-        if (high == Long.MAX_VALUE && canRoute(scale(oneCraftInputs, high), ports)) {
-            return high;
-        }
-        while (low + 1 < high) {
-            long middle = low + (high - low) / 2;
-            if (canRoute(scale(oneCraftInputs, middle), ports)) {
-                low = middle;
-            } else {
-                high = middle;
-            }
-        }
-        return low;
+        return largestRoutable(upperBound, copies -> canRoute(scale(oneCraftInputs, copies), ports));
     }
 
     /** Returns the largest batch accepted by position-sensitive lanes. */
     public static long maxAcceptedLaneCopies(KeyCounter[] oneCraftInputs,
             List<? extends List<? extends MeInputPort>> lanePorts) {
-        if (oneCraftInputs == null || lanePorts == null || lanePorts.isEmpty()
-                || !canRouteLanes(oneCraftInputs, lanePorts)) {
+        if (!validLanes(oneCraftInputs, lanePorts)) {
+            return 0;
+        }
+        long upperBound = Long.MAX_VALUE;
+        for (int lane = 0; lane < oneCraftInputs.length; lane++) {
+            Map<AEKey, Long> requests = normalize(new KeyCounter[] {oneCraftInputs[lane]});
+            if (requests == null) {
+                return 0;
+            }
+            Map.Entry<AEKey, Long> request = requests.entrySet().iterator().next();
+            upperBound = Math.min(upperBound,
+                    combinedCapacity(request.getKey(), lanePorts.get(lane)) / request.getValue());
+        }
+        return largestRoutable(upperBound, copies -> canRouteLanes(scale(oneCraftInputs, copies), lanePorts));
+    }
+
+    /**
+     * What all ports together would take of {@code key} if nothing else were routed. Ignoring the
+     * other keys can only overestimate, so it bounds the batch size from above.
+     */
+    private static long combinedCapacity(AEKey key, List<? extends MeInputPort> ports) {
+        long capacity = 0;
+        for (MeInputPort port : ports) {
+            if (port.supports(key)) {
+                long accepted = simulateAdditionalCapacity(port, key, Long.MAX_VALUE, 0);
+                capacity = accepted > Long.MAX_VALUE - capacity ? Long.MAX_VALUE : capacity + accepted;
+            }
+        }
+        return capacity;
+    }
+
+    /**
+     * Largest routable count in {@code [0, upperBound]}. Inputs rarely compete for the same port, so
+     * the bound itself is usually the answer and the search below is skipped.
+     */
+    private static long largestRoutable(long upperBound, LongPredicate routable) {
+        if (upperBound <= 0) {
+            return 0;
+        }
+        if (routable.test(upperBound)) {
+            return upperBound;
+        }
+        if (upperBound == 1 || !routable.test(1)) {
             return 0;
         }
         long low = 1;
-        long high = 2;
-        while (high > low && high < Long.MAX_VALUE
-                && canRouteLanes(scale(oneCraftInputs, high), lanePorts)) {
+        long high = Math.min(2, upperBound);
+        while (high < upperBound && routable.test(high)) {
             low = high;
-            high = high > Long.MAX_VALUE / 2 ? Long.MAX_VALUE : high * 2;
-        }
-        if (high == Long.MAX_VALUE && canRouteLanes(scale(oneCraftInputs, high), lanePorts)) {
-            return high;
+            high = high > upperBound / 2 ? upperBound : high * 2;
         }
         while (low + 1 < high) {
             long middle = low + (high - low) / 2;
-            if (canRouteLanes(scale(oneCraftInputs, middle), lanePorts)) {
+            if (routable.test(middle)) {
                 low = middle;
             } else {
                 high = middle;
@@ -392,22 +402,37 @@ public final class MePatternInputRouter {
         List<Map.Entry<AEKey, Long>> requestList = new ArrayList<>(requests.entrySet());
         boolean accepted = requestList.size() == 1
                 ? assignSingle(requestList.get(0), ports, plan,
-                        new java.util.IdentityHashMap<>(), new java.util.IdentityHashMap<>())
+                        new IdentityHashMap<>(), new IdentityHashMap<>())
                 : assign(requestList, 0, requestList.get(0).getValue(), ports, plan, 0,
-                        new java.util.IdentityHashMap<>(), new java.util.IdentityHashMap<>());
+                        new IdentityHashMap<>(), new IdentityHashMap<>());
         return accepted;
+    }
+
+    private static boolean validLanes(KeyCounter[] inputs, List<? extends List<? extends MeInputPort>> lanePorts) {
+        if (inputs == null || lanePorts == null || inputs.length == 0 || inputs.length != lanePorts.size()) {
+            return false;
+        }
+        for (List<? extends MeInputPort> ports : lanePorts) {
+            if (ports == null || ports.isEmpty()) {
+                return false;
+            }
+            for (MeInputPort port : ports) {
+                if (port == null) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static boolean canRouteLanes(KeyCounter[] inputs,
             List<? extends List<? extends MeInputPort>> lanePorts) {
-        if (inputs == null || lanePorts == null || inputs.length == 0 || inputs.length != lanePorts.size()
-                || lanePorts.stream().anyMatch(ports -> ports == null || ports.isEmpty()
-                        || ports.stream().anyMatch(java.util.Objects::isNull))) {
+        if (!validLanes(inputs, lanePorts)) {
             return false;
         }
         List<Insertion> plan = new ArrayList<>();
         return assignLanes(inputs, lanePorts, 0, plan,
-                new java.util.IdentityHashMap<>(), new java.util.IdentityHashMap<>());
+                new IdentityHashMap<>(), new IdentityHashMap<>());
     }
 
     private static KeyCounter[] scale(KeyCounter[] inputs, long copies) {
@@ -438,7 +463,7 @@ public final class MePatternInputRouter {
      * so rollback restores in reverse order and the earliest, untouched snapshot is applied last.
      */
     private static boolean executePlan(List<Insertion> plan) {
-        Set<MeInputPort> snapshotted = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Set<MeInputPort> snapshotted = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         List<MeInputPort> touchedPorts = new ArrayList<>();
         List<Object> touchedSnapshots = new ArrayList<>();
         for (Insertion insertion : plan) {

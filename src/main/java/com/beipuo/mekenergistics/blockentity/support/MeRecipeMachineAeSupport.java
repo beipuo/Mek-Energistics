@@ -43,52 +43,17 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
 
     /** Drains declared outputs before allowing another smart batch into the machine. */
     public boolean processPatternIo(AeOutputMode mode, boolean sendUpdatePacket) {
-        if (isInterfaceMode()) {
-            wakeAeTickerIfIdle();
-            return sendUpdatePacket;
-        }
-        boolean drained = drainPatternOutputs(mode);
-        if (drained) {
-            this.smartPatternMultiplication.wake();
-        }
-        boolean changed = drained || sendUpdatePacket;
-        if (!hasPatternOutputBacklog(mode)) {
-            if (this.owner.hasPassiveCraftingUpgrade()) {
-                setSmartPatternMultiplicationEnabled(false);
-                changed |= processSmartPatternViaAdapter();
-                if (!this.smartPatternMultiplication.hasPendingWork()) {
-                    changed |= processPassiveCrafting(true);
-                }
-            } else {
-                changed |= processSmartPatternViaAdapter();
-            }
-        }
-        return changed;
+        return processPatternModeTick(this.owner, mode, sendUpdatePacket);
     }
 
     @Override
     protected boolean hasAeOutputWork() {
-        if (isInterfaceMode()) {
-            return hasInterfaceWork();
-        }
-        AeOutputMode mode = this.owner.getAeOutputMode();
-        if (hasPatternOutputBacklog(mode)) {
-            return true;
-        }
-        return this.smartPatternMultiplication.hasPendingWork();
+        return hasOutputTickWork(this.owner.getAeOutputMode());
     }
 
     @Override
     protected boolean processAeOutputWork() {
-        if (isInterfaceMode()) {
-            return processInterfaceMode();
-        }
-        AeOutputMode mode = this.owner.getAeOutputMode();
-        boolean changed = drainPatternOutputs(mode);
-        if (!hasPatternOutputBacklog(mode)) {
-            changed |= processSmartPatternViaAdapter();
-        }
-        return changed;
+        return processOutputTick(this.owner.getAeOutputMode());
     }
 
     @Override

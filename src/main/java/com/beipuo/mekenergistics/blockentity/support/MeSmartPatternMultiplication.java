@@ -4,13 +4,21 @@ import appeng.api.crafting.IPatternDetails;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
+import com.beipuo.mekenergistics.blockentity.support.io.MeInputPort;
+import com.beipuo.mekenergistics.config.MekEnergisticsConfig;
+import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.ToLongFunction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import com.beipuo.mekenergistics.config.MekEnergisticsConfig;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 public final class MeSmartPatternMultiplication {
     private static final String TAG_ENABLED = "SmartPatternMultiplication";
@@ -18,29 +26,24 @@ public final class MeSmartPatternMultiplication {
     private final SmartPatternScheduler scheduler = new SmartPatternScheduler();
     private final MePendingPatternStore pendingStore = new MePendingPatternStore();
     private boolean enabled = MekEnergisticsConfig.smartPatternMultiplicationDefault();
-    private final java.util.List<RefundBalance> refunds = new java.util.ArrayList<>();
-    private record RefundBalance(AEKey key, java.math.BigInteger amount) {}
+    private final List<RefundBalance> refunds = new ArrayList<>();
+    private record RefundBalance(AEKey key, BigInteger amount) {}
 
     public boolean requestRefund() {
-        for (SmartPatternRequest request : List.copyOf(queue.entries())) {
-            for (GenericStack input : request.inputs()) {
-                refunds.add(new RefundBalance(input.what(), java.math.BigInteger.valueOf(input.amount())
-                        .multiply(java.math.BigInteger.valueOf(request.remaining()))));
-            }
-        }
-        boolean changed = queue.hasPending();
-        queue.clear();
+        boolean changed = this.queue.hasPending();
+        this.queue.entries().forEach(this::addRefund);
+        this.queue.clear();
         return changed;
     }
 
-    public boolean refundPending(java.util.function.ToLongFunction<GenericStack> insert) {
+    public boolean refundPending(ToLongFunction<GenericStack> insert) {
         boolean changed = false;
         for (int i = refunds.size() - 1; i >= 0; i--) {
             RefundBalance balance = refunds.get(i);
-            long offered = balance.amount().min(java.math.BigInteger.valueOf(Long.MAX_VALUE)).longValueExact();
+            long offered = balance.amount().min(BigInteger.valueOf(Long.MAX_VALUE)).longValueExact();
             long inserted = Math.clamp(insert.applyAsLong(new GenericStack(balance.key(), offered)), 0, offered);
             if (inserted == 0) continue;
-            java.math.BigInteger left = balance.amount().subtract(java.math.BigInteger.valueOf(inserted));
+            BigInteger left = balance.amount().subtract(BigInteger.valueOf(inserted));
             if (left.signum() == 0) refunds.remove(i);
             else refunds.set(i, new RefundBalance(balance.key(), left));
             changed = true;
@@ -64,9 +67,12 @@ public final class MeSmartPatternMultiplication {
     public void wake() { scheduler.wake(); }
 
     public boolean enqueue(IPatternDetails details, KeyCounter[] holder) {
-        if (!enabled || isRefunding()) return false;
-        SmartPatternRequest request = SmartPatternRequest.create(details, holder);
-        return request != null && enqueueRequest(request);
+        return enqueue(SmartPatternRequest.create(details, holder));
+    }
+
+    /** Queues an already decoded push; {@code null} marks a push the queue cannot represent. */
+    boolean enqueue(@Nullable SmartPatternRequest request) {
+        return this.enabled && !isRefunding() && request != null && enqueueRequest(request);
     }
 
     boolean enqueueForTesting(AEKey definition, List<GenericStack> inputs, long copies) {
@@ -86,38 +92,115 @@ public final class MeSmartPatternMultiplication {
         return true;
     }
 
+    /** Whether inputs still wait to be fed, as opposed to balances already on their way back. */
+    boolean hasQueuedInputs() {
+        return this.queue.hasPending();
+    }
+
     public boolean processNext(Feeder feeder) {
-        if (isRefunding() || scheduler.delayed()) return false;
-        boolean changed = false;
-        int feeds = 0;
-        queue.clamp();
-        Set<SmartPatternRequest> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (!this.queue.hasPending() || isRefunding()) {
+            return false;
+        }
+        if (this.scheduler.delayed(feeder.inputStamp())) {
+            return false;
+        }
+        this.queue.clamp();
+        promoteActiveInputs(feeder);
+        Pass pass = new Pass(feeder);
+        pass.feedHot();
+        pass.scanQueue();
+        this.scheduler.finish(pass.changed, feeder.inputStamp());
+        return pass.changed;
+    }
+
+    private void promoteActiveInputs(Feeder feeder) {
         for (AEKey key : feeder.activeInputKeys()) {
-            Set<SmartPatternRequest> matching = queue.matching(key);
-            if (matching != null) for (SmartPatternRequest request : List.copyOf(matching)) if (queue.contains(request)) queue.rememberHot(request);
+            Set<SmartPatternRequest> matching = this.queue.matching(key);
+            if (matching != null) {
+                matching.forEach(this.queue::rememberHot);
+            }
         }
-        int hotVisited = 0;
-        for (SmartPatternRequest request : List.copyOf(queue.hotEntries())) {
-            if (hotVisited >= SmartPatternScheduler.HOT_BUDGET || feeds >= SmartPatternScheduler.FEED_BUDGET) break;
-            if (!queue.contains(request)) { queue.forgetHot(request); continue; }
-            hotVisited++; visited.add(request);
-            if (request.remaining() <= 0) { queue.remove(request); changed = true; continue; }
-            SmartPatternScheduler.Result result = SmartPatternScheduler.feed(request, feeder, SmartPatternScheduler.FEED_BUDGET - feeds);
-            feeds += result.feedAttempts(); changed |= result.changed();
-            if (request.remaining() <= 0) queue.remove(request); else if (result.changed()) queue.rememberHot(request);
+    }
+
+    /** One bounded scheduling pass: recently fed requests first, then the round-robin queue. */
+    private final class Pass {
+        private final Feeder feeder;
+        private final Set<SmartPatternRequest> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        private int feeds;
+        private boolean changed;
+
+        private Pass(Feeder feeder) {
+            this.feeder = feeder;
         }
-        int scanned = 0, steps = 0, maxSteps = queue.size();
-        while (queue.hasPending() && scanned < SmartPatternScheduler.SCAN_BUDGET && steps++ < maxSteps && feeds < SmartPatternScheduler.FEED_BUDGET) {
-            SmartPatternRequest request = queue.current();
-            if (!visited.add(request)) { queue.advance(); continue; }
-            scanned++;
-            if (request.remaining() <= 0) { queue.removeCurrent(); changed = true; continue; }
-            SmartPatternScheduler.Result result = SmartPatternScheduler.feed(request, feeder, SmartPatternScheduler.FEED_BUDGET - feeds);
-            feeds += result.feedAttempts(); changed |= result.changed();
-            if (request.remaining() <= 0) queue.removeCurrent(); else { if (result.changed()) queue.rememberHot(request); queue.advance(); }
+
+        private void feedHot() {
+            for (SmartPatternRequest request : List.copyOf(queue.hotEntries())) {
+                if (this.feeds >= SmartPatternScheduler.FEED_BUDGET) {
+                    return;
+                }
+                this.visited.add(request);
+                feed(request);
+            }
         }
-        scheduler.finish(changed);
-        return changed;
+
+        private void scanQueue() {
+            int scanned = 0;
+            int maxSteps = queue.size();
+            for (int step = 0; step < maxSteps && queue.hasPending()
+                    && scanned < SmartPatternScheduler.SCAN_BUDGET
+                    && this.feeds < SmartPatternScheduler.FEED_BUDGET; step++) {
+                SmartPatternRequest request = queue.current();
+                if (!this.visited.add(request)) {
+                    queue.advance();
+                    continue;
+                }
+                scanned++;
+                if (!feed(request)) {
+                    queue.advance();
+                }
+            }
+        }
+
+        /** Returns true when the request was finished and left the queue. */
+        private boolean feed(SmartPatternRequest request) {
+            SmartPatternScheduler.Result result = SmartPatternScheduler.feed(request, this.feeder,
+                    SmartPatternScheduler.FEED_BUDGET - this.feeds);
+            this.feeds += result.feedAttempts();
+            this.changed |= result.changed();
+            if (request.remaining() <= 0) {
+                queue.remove(request);
+                this.changed = true;
+                return true;
+            }
+            if (result.changed()) {
+                queue.rememberHot(request);
+            }
+            return false;
+        }
+    }
+
+    /**
+     * Turns every queued request that {@code unroutable} rejects into a refund balance.
+     *
+     * @return the pattern definitions whose inputs were released
+     */
+    List<AEKey> releaseUnroutable(Predicate<KeyCounter[]> unroutable) {
+        List<AEKey> released = new ArrayList<>();
+        for (SmartPatternRequest request : List.copyOf(this.queue.entries())) {
+            if (unroutable.test(request.toKeyCounters(1))) {
+                addRefund(request);
+                this.queue.remove(request);
+                released.add(request.definition());
+            }
+        }
+        return released;
+    }
+
+    private void addRefund(SmartPatternRequest request) {
+        for (GenericStack input : request.inputs()) {
+            this.refunds.add(new RefundBalance(input.what(),
+                    BigInteger.valueOf(input.amount()).multiply(BigInteger.valueOf(request.remaining()))));
+        }
     }
 
     public void saveConfig(CompoundTag tag) { tag.putBoolean(TAG_ENABLED, enabled); }
@@ -126,7 +209,7 @@ public final class MeSmartPatternMultiplication {
     public void savePending(CompoundTag tag, HolderLookup.Provider registries) {
         SmartPatternPersistence.save(tag, registries, queue.entries());
         pendingStore.saveQuarantined(tag);
-        net.minecraft.nbt.ListTag balances = new net.minecraft.nbt.ListTag();
+        ListTag balances = new ListTag();
         for (RefundBalance balance : refunds) {
             CompoundTag saved = new CompoundTag();
             saved.put("Key", GenericStack.writeTag(registries, new GenericStack(balance.key(), 1)));
@@ -140,12 +223,12 @@ public final class MeSmartPatternMultiplication {
         queue.clear();
         refunds.clear();
         pendingStore.loadQuarantined(tag);
-        net.minecraft.nbt.ListTag balances = tag.getList("SmartPatternRefunds", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        ListTag balances = tag.getList("SmartPatternRefunds", Tag.TAG_COMPOUND);
         for (int i = 0; i < balances.size(); i++) {
             CompoundTag saved = balances.getCompound(i);
             try {
                 GenericStack key = GenericStack.readTag(registries, saved.getCompound("Key"));
-                java.math.BigInteger amount = new java.math.BigInteger(saved.getString("Amount"));
+                BigInteger amount = new BigInteger(saved.getString("Amount"));
                 if (key == null || amount.signum() <= 0) throw new IllegalArgumentException("Invalid refund balance");
                 refunds.add(new RefundBalance(key.what(), amount));
             } catch (RuntimeException ex) {
@@ -166,9 +249,35 @@ public final class MeSmartPatternMultiplication {
             pendingStore.quarantine(i, entry.reason(), entry.raw());
         }
     }
-    private void enqueueLoaded(SmartPatternRequest request) { SmartPatternRequest existing=queue.find(request.key()); if(existing!=null && existing.merge(request)) return; queue.add(request); }
-    public int quarantinedPendingCount() { return pendingStore.quarantinedCount(); }
 
-    public interface Feeder { boolean feed(KeyCounter[] oneCraftInputs); default Iterable<AEKey> activeInputKeys(){return List.of();} }
-    public interface CapacityAwareFeeder extends Feeder { long maxAcceptedCopies(KeyCounter[] oneCraftInputs); }
+    private void enqueueLoaded(SmartPatternRequest request) {
+        SmartPatternRequest existing = this.queue.find(request.key());
+        if (existing == null || !existing.merge(request)) {
+            this.queue.add(request);
+        }
+    }
+
+    public int quarantinedPendingCount() {
+        return this.pendingStore.quarantinedCount();
+    }
+
+    public interface Feeder {
+        /** Returned by feeders that cannot tell whether the machine inputs changed. */
+        long UNKNOWN_STAMP = MeInputPort.UNKNOWN_STAMP;
+
+        boolean feed(KeyCounter[] oneCraftInputs);
+
+        default Iterable<AEKey> activeInputKeys() {
+            return List.of();
+        }
+
+        /** Changes whenever the contents of the machine inputs change. */
+        default long inputStamp() {
+            return UNKNOWN_STAMP;
+        }
+    }
+
+    public interface CapacityAwareFeeder extends Feeder {
+        long maxAcceptedCopies(KeyCounter[] oneCraftInputs);
+    }
 }
