@@ -6,17 +6,22 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
+import com.beipuo.mekenergistics.blockentity.support.io.MeInfusionModePolicy;
+import com.beipuo.mekenergistics.upgrade.MePassiveOrder;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import mekanism.api.IContentsListener;
 import mekanism.api.recipes.MekanismRecipe;
 import mekanism.api.recipes.cache.CachedRecipe;
 import mekanism.common.capabilities.energy.MachineEnergyContainer;
+import mekanism.common.content.blocktype.FactoryType;
 import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.inventory.container.sync.SyncableBoolean;
 import mekanism.common.inventory.container.sync.SyncableInt;
 import mekanism.common.inventory.container.sync.SyncableLong;
 import mekanism.common.tile.base.TileEntityMekanism;
+import mekanism.common.tile.factory.TileEntityFactory;
+import mekanism.common.tile.machine.TileEntityMetallurgicInfuser;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 
@@ -38,6 +43,8 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
         container.track(SyncableLong.create(() -> getPassiveCraftingSettings().multiplier(), value -> getPassiveCraftingSettings().set(getPassiveCraftingSettings().intervalTicks(), value)));
         container.track(SyncableLong.create(() -> getPassiveCraftingSettings().stockLow(), value -> getPassiveCraftingSettings().setStockTarget(value, getPassiveCraftingSettings().stockHigh())));
         container.track(SyncableLong.create(() -> getPassiveCraftingSettings().stockHigh(), value -> getPassiveCraftingSettings().setStockTarget(getPassiveCraftingSettings().stockLow(), value)));
+        container.track(SyncableLong.create(() -> getPassiveCraftingSettings().reserve(), value -> getPassiveCraftingSettings().setReserve(value)));
+        container.track(SyncableInt.create(() -> getPassiveCraftingSettings().order().ordinal(), value -> getPassiveCraftingSettings().setOrder(MePassiveOrder.byId(value))));
     }
 
     /** Drains declared outputs before allowing another smart batch into the machine. */
@@ -47,12 +54,19 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
 
     @Override
     protected boolean hasAeOutputWork() {
-        return hasOutputTickWork(this.owner.getAeOutputMode());
+        return hasOutputTickWork(effectiveOutputMode());
     }
 
     @Override
     protected boolean processAeOutputWork() {
-        return processOutputTick(this.owner.getAeOutputMode());
+        return processOutputTick(effectiveOutputMode());
+    }
+
+    @Override
+    protected AeOutputMode effectiveOutputMode() {
+        boolean infuser = this.ownerTile instanceof TileEntityMetallurgicInfuser
+                || this.ownerTile instanceof TileEntityFactory<?> factory && factory.getFactoryType() == FactoryType.INFUSING;
+        return infuser ? MeInfusionModePolicy.effectiveOutputMode(this.owner.getAeOutputMode()) : this.owner.getAeOutputMode();
     }
 
     @Override

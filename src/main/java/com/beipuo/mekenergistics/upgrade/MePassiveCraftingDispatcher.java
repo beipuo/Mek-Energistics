@@ -8,28 +8,16 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import com.beipuo.mekenergistics.MekEnergistics;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Predicate;
 import me.ramidzkh.mekae2.ae2.MekanismKey;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 public final class MePassiveCraftingDispatcher {
     private MePassiveCraftingDispatcher() {
-    }
-
-    public static boolean submitAvailable(List<IPatternDetails> patterns, long copies, Level level,
-            MEStorage storage, IActionSource source, Predicate<KeyCounter[]> submitter,
-            MePassiveCraftingSettings settings) {
-        return submitAvailable(patterns, copies, level, storage, source, new Machine() {
-            @Override public long capacity(KeyCounter[] oneCraftInputs) { return Long.MAX_VALUE; }
-            @Override public KeyCounter contents() { return new KeyCounter(); }
-            @Override public GenericStack conversion(AEKey item) { return null; }
-            @Override public boolean canPay(KeyCounter[] inputs) { return true; }
-            @Override public boolean submit(KeyCounter[] inputs) { return submitter.test(inputs); }
-        }, settings);
     }
 
     /** The machine a run works for. */
@@ -48,6 +36,21 @@ public final class MePassiveCraftingDispatcher {
         boolean canPay(KeyCounter[] inputs);
 
         boolean submit(KeyCounter[] inputs);
+
+        /** Whether a recipe is running, so that room for a refused pattern will come free. */
+        boolean isWorking();
+
+        /** Stock of a product in the network and the machine, in items or buckets. */
+        double stock(AEKey product);
+    }
+
+    /** Why a pattern was not submitted. */
+    private static final class Rejection {
+        private MeAutomationStatus status;
+
+        private void because(MeAutomationStatus.Kind kind) {
+            this.status = MeAutomationStatus.of(kind);
+        }
     }
 
     /**
@@ -59,30 +62,39 @@ public final class MePassiveCraftingDispatcher {
         settings.beginRun();
         boolean submitted = flushRecoveryBuffer(settings, storage, source);
         int size = patterns.size();
+        boolean ranked = settings.order() != MePassiveOrder.ROUND_ROBIN;
+        List<IPatternDetails> ordered = settings.order() == MePassiveOrder.LOWEST_STOCK
+                ? lowestStockFirst(patterns, machine) : patterns;
         int cursor = settings.patternScanCursor();
-        if (cursor < 0 || cursor >= size) {
+        // A ranking only holds when every run starts at the top and can reach the end.
+        if (ranked || cursor < 0 || cursor >= size) {
             cursor = 0;
         }
         settings.setPatternScanCursor(cursor);
         KeyCounter contents = settings.hasStockTarget() ? machine.contents() : null;
-        int budget = settings.patternScanBudget();
+        int budget = ranked ? size : settings.patternScanBudget();
         long requested = settings.cappedCopies(copies);
-        int cursorSteps = 0;
-        for (int scanned = 0; scanned < budget && cursorSteps < size; scanned++) {
-            cursorSteps++;
-            IPatternDetails pattern = patterns.get(cursor);
+        MeAutomationStatus status = null;
+        for (int scanned = 0; scanned < budget && scanned < size; scanned++) {
+            IPatternDetails pattern = ordered.get(cursor);
+            cursor = advance(cursor, size);
             settings.recordPatternScanned();
             long wanted = Math.min(requested, missingCopies(pattern, patterns, contents, machine, storage, source, settings));
-            KeyCounter[] inputs = planUpTo(pattern, wanted, level, storage, source, machine);
+            Rejection rejection = new Rejection();
+            KeyCounter[] inputs = planUpTo(pattern, wanted, level, storage, source, machine, settings.reserve(), rejection);
             if (inputs == null) {
                 settings.recordRejected();
-                cursor = advance(cursor, size);
+                status = moreImportant(status, rejection.status);
+                if (ranked && rejection.status.kind() == MeAutomationStatus.Kind.MACHINE_FULL && machine.isWorking()) {
+                    // A pattern further down must not take the room this one is waiting for.
+                    cursor = 0;
+                    break;
+                }
                 continue;
             }
             KeyCounter extracted = extract(inputs, storage, source, settings);
             if (extracted == null) {
                 settings.recordRestored();
-                cursor = advance(cursor, size);
                 continue;
             }
             if (machine.submit(inputs)) {
@@ -90,16 +102,37 @@ public final class MePassiveCraftingDispatcher {
                 contents = contents == null ? null : machine.contents();
                 submitted = true;
                 settings.recordSubmitted();
-                cursor = advance(cursor, size);
+                status = MeAutomationStatus.of(MeAutomationStatus.Kind.WORKING);
+                if (ranked) {
+                    cursor = 0;
+                    break;
+                }
                 continue;
             }
             restoreRemainder(extracted, storage, source, settings);
             settings.recordRestored();
-            cursor = advance(cursor, size);
         }
         settings.setPatternScanCursor(cursor);
+        settings.setStatus(size == 0 ? MeAutomationStatus.of(MeAutomationStatus.Kind.NO_PATTERNS)
+                : status == null ? MeAutomationStatus.of(MeAutomationStatus.Kind.MACHINE_FULL) : status);
         logRunMetrics(settings);
         return submitted;
+    }
+
+    private static MeAutomationStatus moreImportant(MeAutomationStatus first, MeAutomationStatus second) {
+        return first == null || second.kind().ordinal() > first.kind().ordinal() ? second : first;
+    }
+
+    /** Patterns by how little of their main output is in stock; patterns without one come last. */
+    private static List<IPatternDetails> lowestStockFirst(List<IPatternDetails> patterns, Machine machine) {
+        record Ranked(IPatternDetails pattern, double stock) {
+        }
+        return patterns.stream()
+                .map(pattern -> new Ranked(pattern, pattern.getOutputs().isEmpty() ? Double.MAX_VALUE
+                        : machine.stock(pattern.getOutputs().getFirst().what())))
+                .sorted(Comparator.comparingDouble(Ranked::stock))
+                .map(Ranked::pattern)
+                .toList();
     }
 
     private static int advance(int cursor, int size) {
@@ -213,21 +246,31 @@ public final class MePassiveCraftingDispatcher {
         return first > 0 && second > Long.MAX_VALUE / first ? Long.MAX_VALUE : first * second;
     }
 
-    /** Plans as many copies as possible, at most {@code copies}; null when not even one is. */
+    /**
+     * Plans as many copies as possible, at most {@code copies}; null, with the reason in
+     * {@code rejection}, when not even one is.
+     */
     private static KeyCounter[] planUpTo(IPatternDetails pattern, long copies, Level level,
-            MEStorage storage, IActionSource source, Machine machine) {
-        KeyCounter[] best = copies < 1 ? null : payablePlan(pattern, 1, level, storage, source, machine);
+            MEStorage storage, IActionSource source, Machine machine, long reserve, Rejection rejection) {
+        if (copies < 1) {
+            rejection.because(MeAutomationStatus.Kind.STOCKED);
+            return null;
+        }
+        KeyCounter[] best = payablePlan(pattern, 1, level, storage, source, machine, reserve, rejection);
         if (best == null) return null;
         long limit = Math.min(copies, machine.capacity(best));
-        if (limit < 1) return null;
+        if (limit < 1) {
+            rejection.because(MeAutomationStatus.Kind.MACHINE_FULL);
+            return null;
+        }
         if (limit == 1) return best;
-        KeyCounter[] all = payablePlan(pattern, limit, level, storage, source, machine);
+        KeyCounter[] all = payablePlan(pattern, limit, level, storage, source, machine, reserve, rejection);
         if (all != null) return all;
         long possible = 1;
         long impossible = limit;
         while (impossible - possible > 1) {
             long middle = possible + (impossible - possible) / 2;
-            KeyCounter[] candidate = payablePlan(pattern, middle, level, storage, source, machine);
+            KeyCounter[] candidate = payablePlan(pattern, middle, level, storage, source, machine, reserve, rejection);
             if (candidate == null) {
                 impossible = middle;
             } else {
@@ -239,15 +282,18 @@ public final class MePassiveCraftingDispatcher {
     }
 
     private static KeyCounter[] payablePlan(IPatternDetails pattern, long copies, Level level,
-            MEStorage storage, IActionSource source, Machine machine) {
-        KeyCounter[] inputs = plan(pattern, copies, level, storage, source);
-        return inputs != null && machine.canPay(inputs) ? inputs : null;
+            MEStorage storage, IActionSource source, Machine machine, long reserve, Rejection rejection) {
+        KeyCounter[] inputs = plan(pattern, copies, level, storage, source, reserve, rejection);
+        if (inputs != null && !machine.canPay(inputs)) {
+            rejection.because(MeAutomationStatus.Kind.NO_POWER);
+            return null;
+        }
+        return inputs;
     }
 
     /** Fills every input with a single key, because machine inputs refuse a mix of substitutes. */
     private static KeyCounter[] plan(IPatternDetails pattern, long copies, Level level,
-            MEStorage storage, IActionSource source) {
-        if (copies < 1) return null;
+            MEStorage storage, IActionSource source, long reserve, Rejection rejection) {
         Map<AEKey, Long> reserved = new HashMap<>();
         IPatternDetails.IInput[] patternInputs = pattern.getInputs();
         KeyCounter[] result = new KeyCounter[patternInputs.length];
@@ -257,22 +303,36 @@ public final class MePassiveCraftingDispatcher {
             if (input == null) continue;
             long required;
             try { required = Math.multiplyExact(input.getMultiplier(), copies); }
-            catch (ArithmeticException ignored) { return null; }
+            catch (ArithmeticException ignored) {
+                rejection.because(MeAutomationStatus.Kind.MACHINE_FULL);
+                return null;
+            }
+            MeAutomationStatus shortage = null;
             for (GenericStack possible : input.getPossibleInputs()) {
                 if (possible == null || possible.what() == null || !input.isValid(possible.what(), level)) continue;
                 AEKey key = possible.what();
                 // Ask only for what this plan needs; an unbounded request walks every storage cell.
                 long alreadyReserved = reserved.getOrDefault(key, 0L);
-                long wanted = required > Long.MAX_VALUE - alreadyReserved ? Long.MAX_VALUE : required + alreadyReserved;
+                long wanted = saturatedAdd(saturatedAdd(required, alreadyReserved), reserve);
                 long available = storage.extract(key, wanted, Actionable.SIMULATE, source);
-                if (available - alreadyReserved >= required) {
+                long usable = available - alreadyReserved;
+                if (usable - reserve >= required) {
                     result[index].add(key, required);
                     reserved.merge(key, required, Long::sum);
                     required = 0;
                     break;
                 }
+                if (shortage == null) {
+                    // The first substitute is the one the player encoded.
+                    shortage = usable >= required
+                            ? MeAutomationStatus.of(MeAutomationStatus.Kind.RESERVED, key, reserve)
+                            : MeAutomationStatus.of(MeAutomationStatus.Kind.MISSING, key, required - Math.max(0, usable));
+                }
             }
-            if (required != 0) return null;
+            if (required != 0) {
+                rejection.status = shortage == null ? MeAutomationStatus.of(MeAutomationStatus.Kind.NO_PATTERNS) : shortage;
+                return null;
+            }
         }
         return result;
     }

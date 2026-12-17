@@ -10,6 +10,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 public final class MePassiveCraftingSettings {
     public static final int DEFAULT_INTERVAL_TICKS = 20;
@@ -21,6 +22,8 @@ public final class MePassiveCraftingSettings {
     private static final String TAG_RECOVERY_KEY = "Key";
     private static final String TAG_STOCK_LOW = "PassiveCraftingStockLow";
     private static final String TAG_STOCK_HIGH = "PassiveCraftingStockHigh";
+    private static final String TAG_RESERVE = "PassiveCraftingReserve";
+    private static final String TAG_ORDER = "PassiveCraftingOrder";
     private static final String TAG_REFILLING = "PassiveCraftingRefilling";
 
     private int intervalTicks = DEFAULT_INTERVAL_TICKS;
@@ -29,6 +32,11 @@ public final class MePassiveCraftingSettings {
     private int patternScanCursor;
     private long stockLow;
     private long stockHigh;
+    private long reserve;
+    private MePassiveOrder order = MePassiveOrder.ROUND_ROBIN;
+    /** Result of the last run; not saved. */
+    @Nullable
+    private MeAutomationStatus status;
     /** Outputs that fell below the lower bound and are being crafted up to the upper one. */
     private final Set<AEKey> refilling = new HashSet<>();
     private final List<RecoveryEntry> recoveryBuffer = new ArrayList<>();
@@ -58,6 +66,22 @@ public final class MePassiveCraftingSettings {
     /** Upper bound; 0 turns the stock target off. */
     public long stockHigh() { return stockHigh; }
     public boolean hasStockTarget() { return stockHigh > 0; }
+
+    /** Amount of every ingredient that passive crafting leaves in the network; 0 uses everything. */
+    public long reserve() { return reserve; }
+    public void setReserve(long amount) { this.reserve = Math.max(0, amount); }
+
+    public MePassiveOrder order() { return order; }
+    public void setOrder(MePassiveOrder newOrder) {
+        if (newOrder != this.order) {
+            this.order = newOrder;
+            this.patternScanCursor = 0;
+        }
+    }
+
+    @Nullable
+    public MeAutomationStatus status() { return status; }
+    void setStatus(MeAutomationStatus newStatus) { this.status = newStatus; }
 
     public void setStockTarget(long low, long high) {
         long newLow = Math.max(0, low);
@@ -104,6 +128,8 @@ public final class MePassiveCraftingSettings {
         tag.putInt("PassiveCraftingScanCursor", patternScanCursor);
         tag.putLong(TAG_STOCK_LOW, stockLow);
         tag.putLong(TAG_STOCK_HIGH, stockHigh);
+        tag.putLong(TAG_RESERVE, reserve);
+        tag.putByte(TAG_ORDER, (byte) order.ordinal());
         if (this.refilling.isEmpty()) {
             tag.remove(TAG_REFILLING);
         } else {
@@ -129,6 +155,8 @@ public final class MePassiveCraftingSettings {
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
         set(tag.contains("PassiveCraftingInterval") ? tag.getInt("PassiveCraftingInterval") : DEFAULT_INTERVAL_TICKS,
                 tag.contains("PassiveCraftingMultiplier") ? tag.getLong("PassiveCraftingMultiplier") : 1);
+        setReserve(tag.getLong(TAG_RESERVE));
+        setOrder(MePassiveOrder.byId(tag.getByte(TAG_ORDER)));
         this.patternScanCursor = tag.contains("PassiveCraftingScanCursor") ? tag.getInt("PassiveCraftingScanCursor") : 0;
         setStockTarget(tag.getLong(TAG_STOCK_LOW), tag.getLong(TAG_STOCK_HIGH));
         this.refilling.clear();

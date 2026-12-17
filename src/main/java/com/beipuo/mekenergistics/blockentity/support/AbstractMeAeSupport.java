@@ -1,5 +1,6 @@
 package com.beipuo.mekenergistics.blockentity.support;
 
+import appeng.api.config.Actionable;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.crafting.PatternDetailsHelper;
 import appeng.api.networking.GridHelper;
@@ -30,10 +31,12 @@ import com.beipuo.mekenergistics.blockentity.support.io.MeInputPort;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
 import com.beipuo.mekenergistics.blockentity.support.io.MePatternIoAdapter;
 import com.beipuo.mekenergistics.config.MekEnergisticsConfig;
+import com.beipuo.mekenergistics.upgrade.MeAutomationStatus;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceConfig;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceInventory;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingDispatcher;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingSettings;
+import com.beipuo.mekenergistics.upgrade.MePassiveOrder;
 import java.util.BitSet;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -99,7 +102,12 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         this.owner = owner;
         this.ownerTile = owner.getAeOwnerTile();
         this.actionSource = IActionSource.ofMachine(owner);
-        this.nodeLifecycle = new MeAeNodeLifecycle<>(owner, this.ownerTile, () -> new AeTicker(), () -> rebuildPatternCache(false));
+        this.interfaceStock = new MeInterfaceStock(this.actionSource, () -> getMainNode().getNode(), this::isInterfaceMode, () -> {
+            this.owner.saveChanges();
+            alertAeTicker();
+        });
+        this.nodeLifecycle = new MeAeNodeLifecycle<>(owner, this.ownerTile, () -> new AeTicker(), () -> rebuildPatternCache(false),
+                this.interfaceStock.crafting());
         List<BasicInventorySlot> externalSlots = owner.getExternalPatternSlots();
         if (!externalSlots.isEmpty()) {
             this.patternSlots = externalSlots;
@@ -111,10 +119,6 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             }
         }
         this.patternSlotsView = Collections.unmodifiableList(this.patternSlots);
-        this.interfaceStock = new MeInterfaceStock(this.actionSource, () -> {
-            this.owner.saveChanges();
-            alertAeTicker();
-        });
     }
 
     public final IManagedGridNode getMainNode() {
@@ -449,6 +453,10 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             wakeAeTickerIfIdle();
             return sendUpdatePacket;
         }
+        if (this.interfaceStock.crafting().hasOrders()) {
+            // The interface upgrade was removed while an order was running.
+            this.interfaceStock.crafting().cancelAll();
+        }
         boolean changed = sendUpdatePacket;
         if (hasPatternOutputBacklog(mode)) {
             if (this.outputRetry.delayed()) {
@@ -477,6 +485,9 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         }
         return changed;
     }
+
+    /** The output mode with the corrections of the machine type applied. */
+    protected abstract AeOutputMode effectiveOutputMode();
 
     /** Work of one AE grid tick; shared by every owner family. */
     protected final boolean processOutputTick(AeOutputMode mode) {
@@ -616,6 +627,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     }
 
     public final void destroyNode() {
+        this.interfaceStock.crafting().dropCalculations();
         this.nodeLifecycle.destroyNode();
     }
 
@@ -703,6 +715,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     public final boolean hasInterfaceWork() {
         return isInterfaceMode() && (!this.interfaceStock.isEmpty()
                 || this.interfaceStock.config().hasConfiguredSlots()
+                || this.interfaceStock.crafting().hasOrders()
                 || hasOutputBacklog(AeOutputMode.ALL, interfaceOutputPorts()));
     }
 
@@ -726,7 +739,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         if (!isInterfaceMode()) {
             return false;
         }
-        boolean changed = this.interfaceStock.process(getGrid(), patternInputLayout(),
+        boolean changed = this.interfaceStock.process(getGrid(), this.ownerTile.getLevel(), patternInputLayout(),
                 isEnabledByRedstone());
         changed |= drainOutputPorts(AeOutputMode.ALL, interfaceOutputPorts());
         return changed;
@@ -740,6 +753,47 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     public final void setPassiveStockTarget(long low, long high) {
         this.passiveCraftingSettings.setStockTarget(low, high);
         this.owner.saveChanges();
+    }
+
+    public final void setPassiveReserve(long reserve, MePassiveOrder order) {
+        this.passiveCraftingSettings.setReserve(reserve);
+        this.passiveCraftingSettings.setOrder(order);
+        this.owner.saveChanges();
+    }
+
+    public final boolean isInterfaceAutoCrafting() {
+        return this.interfaceStock.isAutoCrafting();
+    }
+
+    public final void setInterfaceAutoCrafting(boolean enabled) {
+        this.interfaceStock.setAutoCrafting(enabled);
+    }
+
+    /** What the machine's automation is doing or waiting for; null when there is nothing to tell. */
+    @Nullable
+    public final MeAutomationStatus automationStatus() {
+        if (!getMainNode().isActive()) {
+            return MeAutomationStatus.of(MeAutomationStatus.Kind.OFFLINE);
+        }
+        AeOutputMode mode = isInterfaceMode() ? AeOutputMode.ALL : effectiveOutputMode();
+        for (MeOutputPort output : isInterfaceMode() ? interfaceOutputPorts() : patternOutputPorts()) {
+            AEKey key = output.amount() > 0 ? output.key() : null;
+            if (key != null && outputModeAllows(mode, key) && getNetworkStorage(getGrid())
+                    .insert(key, output.amount(), Actionable.SIMULATE, this.actionSource) <= 0) {
+                return MeAutomationStatus.of(MeAutomationStatus.Kind.OUTPUT_BLOCKED, key, output.amount());
+            }
+        }
+        boolean passive = this.owner instanceof MeAeMachine machine && machine.hasPassiveCraftingUpgrade();
+        if ((isInterfaceMode() || passive) && !isEnabledByRedstone()) {
+            return MeAutomationStatus.of(MeAutomationStatus.Kind.REDSTONE);
+        }
+        if (isInterfaceMode()) {
+            return this.interfaceStock.status();
+        }
+        if (this.smartPatternMultiplication.hasPendingWork()) {
+            return MeAutomationStatus.of(MeAutomationStatus.Kind.MACHINE_FULL);
+        }
+        return passive ? this.passiveCraftingSettings.status() : null;
     }
 
     protected final boolean processPassiveCrafting(boolean enabled) {
@@ -764,7 +818,8 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         }
         boolean changed = MePassiveCraftingDispatcher.submitAvailable(
                 this.patterns, passiveCraftingSettings.multiplier(), this.ownerTile.getLevel(), storage,
-                this.actionSource, passiveMachine(grid.getEnergyService()), this.passiveCraftingSettings);
+                this.actionSource, passiveMachine(grid.getEnergyService(),
+                        grid.getStorageService()), this.passiveCraftingSettings);
         // A run that only moved leftovers into the recovery buffer must be saved as well.
         if (changed || this.passiveCraftingSettings.hasRecoverableRemainders()) {
             this.owner.saveChanges();
@@ -784,9 +839,11 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         };
     }
 
-    private MePassiveCraftingDispatcher.Machine passiveMachine(IEnergySource energy) {
+    private MePassiveCraftingDispatcher.Machine passiveMachine(IEnergySource energy, IStorageService network) {
         MeInputLayout layout = patternInputLayout();
         return new MePassiveCraftingDispatcher.Machine() {
+            private KeyCounter held;
+
             @Override
             public long capacity(KeyCounter[] oneCraftInputs) {
                 return layout.maxAcceptedCopies(oneCraftInputs);
@@ -813,6 +870,19 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             @Override
             public boolean submit(KeyCounter[] inputs) {
                 return routeDataPatternInputs(inputs);
+            }
+
+            @Override
+            public boolean isWorking() {
+                return ownerTile.getActive();
+            }
+
+            @Override
+            public double stock(AEKey product) {
+                if (this.held == null) {
+                    this.held = machineContents();
+                }
+                return ((double) network.getCachedInventory().get(product) + this.held.get(product)) / Math.max(1, product.getAmountPerUnit());
             }
         };
     }

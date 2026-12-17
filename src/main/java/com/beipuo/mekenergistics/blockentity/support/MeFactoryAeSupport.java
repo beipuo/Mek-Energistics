@@ -99,7 +99,8 @@ public final class MeFactoryAeSupport extends AbstractMeAeSupport<MeFactoryAeMac
         return processOutputTick(effectiveOutputMode());
     }
 
-    private AeOutputMode effectiveOutputMode() {
+    @Override
+    protected AeOutputMode effectiveOutputMode() {
         return this.owner instanceof MeFactoryIoOwner factory && factory.isInfusingFactory()
                 ? MeInfusionModePolicy.effectiveOutputMode(this.aeOutputMode)
                 : this.aeOutputMode;

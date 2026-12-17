@@ -38,5 +38,13 @@ public class MeAeStatusComponentProvider implements IComponentProvider<BlockAcce
             case OFFLINE -> Component.translatable("tooltip.mekenergistics.ae_status.offline")
                     .withStyle(ChatFormatting.DARK_GRAY);
         });
+        if (accessor.getServerData().contains(MeAeStatusDataProvider.TAG_AUTOMATION)) {
+            Component status = Component.Serializer.fromJson(
+                    accessor.getServerData().getString(MeAeStatusDataProvider.TAG_AUTOMATION), accessor.getLevel().registryAccess());
+            if (status != null) {
+                // The window colors are too dark for Jade's dark background.
+                tooltip.add(status.copy().withStyle(ChatFormatting.GRAY));
+            }
+        }
     }
 }

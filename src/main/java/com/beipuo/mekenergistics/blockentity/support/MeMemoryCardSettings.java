@@ -3,6 +3,7 @@ package com.beipuo.mekenergistics.blockentity.support;
 import appeng.api.stacks.GenericStack;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceConfig;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingSettings;
+import com.beipuo.mekenergistics.upgrade.MePassiveOrder;
 import java.util.List;
 import mekanism.api.security.IBlockSecurityUtils;
 import appeng.api.ids.AEComponents;
@@ -41,6 +42,9 @@ public final class MeMemoryCardSettings {
     static final String PASSIVE_MULTIPLIER = "mekenergistics.passive_multiplier";
     static final String PASSIVE_STOCK_LOW = "mekenergistics.passive_stock_low";
     static final String PASSIVE_STOCK_HIGH = "mekenergistics.passive_stock_high";
+    static final String PASSIVE_RESERVE = "mekenergistics.passive_reserve";
+    static final String PASSIVE_ORDER = "mekenergistics.passive_order";
+    static final String INTERFACE_AUTO_CRAFTING = "mekenergistics.interface_auto_crafting";
 
     private MeMemoryCardSettings() {
     }
@@ -86,6 +90,7 @@ public final class MeMemoryCardSettings {
         if (support != null && support.isInterfaceMode()) {
             // Interface mode always hides the machine; the card carries the player's own choice.
             settings.put(TERMINAL_VISIBLE, Boolean.toString(support.isVisibleInPatternAccessTerminal()));
+            settings.put(INTERFACE_AUTO_CRAFTING, Boolean.toString(support.isInterfaceAutoCrafting()));
             builder.set(AEComponents.EXPORTED_CONFIG_INV, support.getInterfaceConfig().toList());
         } else {
             builder.set(AEComponents.EXPORTED_PATTERNS, toPatternContents(patternContainer.getTerminalPatternInventory()));
@@ -115,6 +120,10 @@ public final class MeMemoryCardSettings {
             for (int slot = 0; slot < config.size(); slot++) {
                 config.setStack(slot, slot < interfaceConfig.size() ? interfaceConfig.get(slot) : null);
             }
+            Boolean autoCrafting = settings == null ? null : parseBoolean(settings.get(INTERFACE_AUTO_CRAFTING));
+            if (autoCrafting != null) {
+                support.setInterfaceAutoCrafting(autoCrafting);
+            }
         }
         importMeSettings(patternContainer, settings);
         if (patternContainer instanceof BlockEntity blockEntity) {
@@ -138,6 +147,8 @@ public final class MeMemoryCardSettings {
         settings.put(PASSIVE_MULTIPLIER, Long.toString(passive.multiplier()));
         settings.put(PASSIVE_STOCK_LOW, Long.toString(passive.stockLow()));
         settings.put(PASSIVE_STOCK_HIGH, Long.toString(passive.stockHigh()));
+        settings.put(PASSIVE_RESERVE, Long.toString(passive.reserve()));
+        settings.put(PASSIVE_ORDER, Integer.toString(passive.order().ordinal()));
     }
 
     private static void applyPatternModeSettings(Map<String, String> settings, AbstractMeAeSupport<?> support) {
@@ -155,6 +166,10 @@ public final class MeMemoryCardSettings {
         if (settings.containsKey(PASSIVE_STOCK_LOW) || settings.containsKey(PASSIVE_STOCK_HIGH)) {
             support.setPassiveStockTarget(parseLong(settings.get(PASSIVE_STOCK_LOW), passive.stockLow()),
                     parseLong(settings.get(PASSIVE_STOCK_HIGH), passive.stockHigh()));
+        }
+        if (settings.containsKey(PASSIVE_RESERVE) || settings.containsKey(PASSIVE_ORDER)) {
+            support.setPassiveReserve(parseLong(settings.get(PASSIVE_RESERVE), passive.reserve()),
+                    MePassiveOrder.byId((int) parseLong(settings.get(PASSIVE_ORDER), passive.order().ordinal())));
         }
     }
 

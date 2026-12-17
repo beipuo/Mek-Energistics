@@ -2,6 +2,7 @@ package com.beipuo.mekenergistics.gametest;
 
 import appeng.api.config.Actionable;
 import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.networking.crafting.ICraftingRequester;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEFluidKey;
@@ -15,7 +16,9 @@ import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport;
+import com.beipuo.mekenergistics.upgrade.MeAutomationStatus;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingSettings;
+import com.beipuo.mekenergistics.upgrade.MePassiveOrder;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwner;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeType;
 import java.util.List;
@@ -214,10 +217,12 @@ public final class MeUpgradeFeatureGameTests {
             install(helper, SECOND, MeUpgradeType.PASSIVE_CRAFTING);
             support(helper, MACHINE).setPassiveCraftingSettings(45, 7);
             support(helper, MACHINE).setPassiveStockTarget(100, 400);
+            support(helper, MACHINE).setPassiveReserve(32, MePassiveOrder.LOWEST_STOCK);
             copy(helper, MACHINE, SECOND);
             MePassiveCraftingSettings copied = support(helper, SECOND).getPassiveCraftingSettings();
             helper.assertTrue(copied.intervalTicks() == 45 && copied.multiplier() == 7
-                    && copied.stockLow() == 100 && copied.stockHigh() == 400, "passive settings were not copied");
+                    && copied.stockLow() == 100 && copied.stockHigh() == 400
+                    && copied.reserve() == 32 && copied.order() == MePassiveOrder.LOWEST_STOCK, "passive settings were not copied");
             helper.assertTrue(!machine(helper, SECOND).getPatternSlots().getFirst().isEmpty(), "pattern was not copied");
         }).thenSucceed();
     }
@@ -232,7 +237,9 @@ public final class MeUpgradeFeatureGameTests {
             GenericStack water = new GenericStack(AEFluidKey.of(Fluids.WATER), 3_000);
             support(helper, MACHINE).getInterfaceConfig().setStack(5, water);
             support(helper, SECOND).getInterfaceConfig().setStack(0, new GenericStack(AEItemKey.of(Items.DIRT), 1));
+            support(helper, MACHINE).setInterfaceAutoCrafting(true);
             copy(helper, MACHINE, SECOND);
+            helper.assertTrue(support(helper, SECOND).isInterfaceAutoCrafting(), "auto-crafting was not copied");
             helper.assertTrue(water.equals(support(helper, SECOND).getInterfaceConfig().getStack(5)), "not copied");
             helper.assertTrue(support(helper, SECOND).getInterfaceConfig().getStack(0) == null, "old config stayed");
 
@@ -245,6 +252,170 @@ public final class MeUpgradeFeatureGameTests {
                     "a card from an interface wiped the patterns");
             helper.assertTrue(machine(helper, SECOND).isVisibleInTerminal(), "a card from an interface hid the machine");
         }).thenSucceed();
+    }
+
+    /** Ore to dust in one machine, dust to ingots in the next, with nothing but orders between them. */
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 1_000)
+    public static void interfaceOrdersWhatTheNetworkLacks(GameTestHelper helper) {
+        AEKey ore = AEItemKey.of(Items.IRON_ORE);
+        AEKey ingot = AEItemKey.of(Items.IRON_INGOT);
+        productionLine(helper, 8);
+        helper.startSequence()
+                .thenExecuteAfter(60, () -> {
+                    assertStatus(helper, MeAutomationStatus.Kind.MISSING);
+                    support(helper, MACHINE).setInterfaceAutoCrafting(true);
+                })
+                .thenExecuteAfter(30, () -> {
+                    assertStatus(helper, MeAutomationStatus.Kind.ORDER_FAILED);
+                    seed(helper, ore, 10);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(network(helper, ingot) == 20 && network(helper, ore) == 0,
+                        "ingots " + network(helper, ingot) + ", ore " + network(helper, ore)))
+                .thenExecuteAfter(20, () -> helper.assertTrue(!cpuBusy(helper) && jobs(helper) == 0, "an order is left over"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 200)
+    public static void interfaceCancelsItsOrders(GameTestHelper helper) {
+        AEKey dust = AEItemKey.of(item("mekanism:dust_iron"));
+        productionLine(helper, 0);
+        helper.startSequence()
+                .thenExecuteAfter(60, () -> {
+                    seed(helper, AEItemKey.of(Items.IRON_ORE), 10);
+                    support(helper, MACHINE).setInterfaceAutoCrafting(true);
+                })
+                .thenExecuteAfter(30, () -> {
+                    assertStatus(helper, MeAutomationStatus.Kind.ORDERING);
+                    helper.assertTrue(cpuBusy(helper) && jobs(helper) == 1, "nothing was ordered");
+                    support(helper, MACHINE).setInterfaceAutoCrafting(false);
+                })
+                .thenExecuteAfter(5, () -> {
+                    helper.assertTrue(!cpuBusy(helper) && jobs(helper) == 0, "switching off did not cancel the order");
+                    support(helper, MACHINE).setInterfaceAutoCrafting(true);
+                })
+                .thenExecuteAfter(30, () -> {
+                    helper.assertTrue(cpuBusy(helper) && jobs(helper) == 1, "nothing was ordered again");
+                    support(helper, MACHINE).getInterfaceConfig().setStack(0, new GenericStack(dust, 8));
+                })
+                .thenExecuteAfter(10, () -> {
+                    helper.assertTrue(jobs(helper) == 1, "a new amount must keep the order");
+                    support(helper, MACHINE).getInterfaceConfig().setStack(0, null);
+                })
+                .thenExecuteAfter(25, () -> helper.assertTrue(!cpuBusy(helper) && jobs(helper) == 0,
+                        "clearing the slot did not cancel the order")).thenSucceed();
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 700)
+    public static void interfaceOrderSurvivesReloading(GameTestHelper helper) {
+        productionLine(helper, 0);
+        helper.startSequence()
+                .thenExecuteAfter(60, () -> {
+                    seed(helper, AEItemKey.of(Items.IRON_ORE), 2);
+                    support(helper, MACHINE).setInterfaceAutoCrafting(true);
+                })
+                .thenExecuteAfter(30, () -> {
+                    helper.assertTrue(jobs(helper) == 1, "nothing was ordered");
+                    var registries = helper.getLevel().registryAccess();
+                    var saved = tile(helper, MACHINE).saveWithFullMetadata(registries);
+                    BlockPos pos = helper.absolutePos(MACHINE);
+                    var state = helper.getLevel().getBlockState(pos);
+                    helper.getLevel().removeBlockEntity(pos);
+                    var reloaded = net.minecraft.world.level.block.entity.BlockEntity.loadStatic(pos, state, saved, registries);
+                    helper.getLevel().setBlockEntity(reloaded);
+                })
+                .thenExecuteAfter(45, () -> helper.assertTrue(jobs(helper) == 1 && cpuBusy(helper), "the order was lost"))
+                .thenWaitUntil(() -> helper.assertTrue(machine(helper, MACHINE).getGrid() != null
+                        && network(helper, AEItemKey.of(Items.IRON_INGOT)) == 4
+                        && jobs(helper) == 0, "the order did not finish"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 100)
+    public static void passiveCraftingKeepsTheReserve(GameTestHelper helper) {
+        AEKey ore = AEItemKey.of(Items.IRON_ORE);
+        setup(helper, "mekanism:enrichment_chamber", AEItems.ITEM_CELL_1K.asItem());
+        helper.startSequence().thenExecuteAfter(1, () -> {
+                    preparePassive(helper);
+                    support(helper, MACHINE).setPassiveReserve(12, MePassiveOrder.ROUND_ROBIN);
+                })
+                .thenExecuteAfter(30, () -> {
+                    assertStatus(helper, MeAutomationStatus.Kind.MISSING);
+                    seed(helper, ore, 30);
+                })
+                .thenExecuteAfter(40, () -> {
+                    helper.assertTrue(network(helper, ore) == 12, "ore left: " + network(helper, ore));
+                    assertStatus(helper, MeAutomationStatus.Kind.RESERVED);
+                }).thenSucceed();
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 100)
+    public static void passiveCraftingFollowsTheOrder(GameTestHelper helper) {
+        AEKey iron = AEItemKey.of(Items.IRON_ORE);
+        AEKey gold = AEItemKey.of(Items.GOLD_ORE);
+        setup(helper, "mekanism:enrichment_chamber", AEItems.ITEM_CELL_1K.asItem());
+        helper.startSequence().thenExecuteAfter(1, () -> {
+                    preparePassive(helper);
+                    machine(helper, MACHINE).getPatternSlots().get(1).setStack(PatternDetailsHelper.encodeProcessingPattern(
+                            List.of(new GenericStack(gold, 1)),
+                            List.of(new GenericStack(AEItemKey.of(item("mekanism:dust_gold")), 2))));
+                    support(helper, MACHINE).setPassiveCraftingSettings(1, 1);
+                    support(helper, MACHINE).setPassiveReserve(0, MePassiveOrder.LOWEST_STOCK);
+                })
+                .thenExecuteAfter(30, () -> {
+                    seed(helper, AEItemKey.of(item("mekanism:dust_iron")), 64);
+                    seed(helper, iron, 100);
+                    seed(helper, gold, 100);
+                })
+                .thenExecuteAfter(30, () -> helper.assertTrue(network(helper, iron) == 100 && network(helper, gold) < 100,
+                        "iron " + network(helper, iron) + ", gold " + network(helper, gold))).thenSucceed();
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 100)
+    public static void statusTellsThatTheNetworkIsFull(GameTestHelper helper) {
+        setup(helper, "mekanism:enrichment_chamber", AEItems.FLUID_CELL_1K.asItem());
+        helper.startSequence().thenExecuteAfter(1, () -> preparePassive(helper))
+                .thenExecuteAfter(30, () -> tile(helper, MACHINE).getInventorySlots(null).stream()
+                        .filter(slot -> slot instanceof mekanism.common.inventory.slot.OutputInventorySlot)
+                        .findFirst().orElseThrow().setStack(new ItemStack(item("mekanism:dust_iron"), 5)))
+                .thenExecuteAfter(20, () -> assertStatus(helper, MeAutomationStatus.Kind.OUTPUT_BLOCKED)).thenSucceed();
+    }
+
+    /** A smelter that wants iron dust, above it an enrichment chamber with the pattern, and a CPU. */
+    private static void productionLine(GameTestHelper helper, int speed) {
+        setup(helper, "mekanism:energized_smelter", AEItems.ITEM_CELL_1K.asItem());
+        helper.setBlock(SECOND, block("mekanism:enrichment_chamber"));
+        helper.setBlock(new BlockPos(2, 1, 1), AEBlocks.CRAFTING_STORAGE_1K.block());
+        // Machines with the interface upgrade do not run on network power.
+        helper.onEachTick(() -> {
+            if (helper.getBlockEntity(MACHINE) instanceof TileEntityMekanism smelter) {
+                smelter.getEnergyContainers(null).forEach(energy -> energy.setEnergy(energy.getMaxEnergy()));
+            }
+        });
+        helper.runAfterDelay(1, () -> {
+            install(helper, MACHINE, MeUpgradeType.OUTPUT_INTERFACE);
+            install(helper, SECOND, MeUpgradeType.PATTERN_PROVIDER);
+            tile(helper, MACHINE).getComponent().addUpgrades(Upgrade.SPEED, 8);
+            if (speed > 0) {
+                tile(helper, SECOND).getComponent().addUpgrades(Upgrade.SPEED, speed);
+            }
+            machine(helper, SECOND).setAeOutputMode(AeOutputMode.ALL);
+            machine(helper, SECOND).getPatternSlots().getFirst().setStack(pattern());
+            support(helper, MACHINE).getInterfaceConfig().setStack(0,
+                    new GenericStack(AEItemKey.of(item("mekanism:dust_iron")), 4));
+        });
+    }
+
+    private static boolean cpuBusy(GameTestHelper helper) {
+        return machine(helper, MACHINE).getMainNode().getNode().getGrid().getCraftingService().getCpus().stream().anyMatch(cpu -> cpu.isBusy());
+    }
+
+    private static int jobs(GameTestHelper helper) {
+        return machine(helper, MACHINE).getMainNode().getNode().getService(ICraftingRequester.class).getRequestedJobs().size();
+    }
+
+    private static void assertStatus(GameTestHelper helper, MeAutomationStatus.Kind kind) {
+        MeAutomationStatus status = support(helper, MACHINE).automationStatus();
+        helper.assertTrue(status != null && status.kind() == kind, "expected " + kind + " but the status is " + status);
     }
 
     /** Sneak-clicks one machine with a memory card and clicks the other, as a player would. */

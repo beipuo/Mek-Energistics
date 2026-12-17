@@ -12,6 +12,7 @@ import com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport;
 import com.beipuo.mekenergistics.config.MekEnergisticsConfig;
 import com.beipuo.mekenergistics.network.packet.InterfaceConfigSyncPacket;
 import com.beipuo.mekenergistics.network.packet.RequestInterfaceConfigPacket;
+import com.beipuo.mekenergistics.network.packet.SetInterfaceAutoCraftingPacket;
 import com.beipuo.mekenergistics.network.packet.SetInterfaceConfigPacket;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceConfig;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import mekanism.client.SpecialColors;
 import mekanism.client.gui.GuiMekanism;
 import mekanism.client.gui.GuiUtils;
 import mekanism.client.gui.IGuiWrapper;
+import mekanism.client.gui.element.button.MekanismButton;
 import mekanism.client.gui.element.button.MekanismImageButton;
 import mekanism.client.gui.element.slot.SlotType;
 import mekanism.client.gui.element.text.GuiTextField;
@@ -32,6 +34,7 @@ import mekanism.common.util.MekanismUtils;
 import mekanism.common.util.MekanismUtils.ResourceType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
@@ -72,6 +75,8 @@ public final class MeInterfaceWindowOverlay {
     private static final int CONFIG_ROW_Y = ROW_Y + 18;
     private static final int INVENTORY_ROW_Y = CONFIG_ROW_Y + 18;
     private static final int AMOUNT_FIELD_Y = 96;
+    private static final int STATUS_Y = 78;
+    private static final int AUTO_BUTTON_WIDTH = 48;
     private static final ResourceLocation HOLDER_RIGHT = MekanismUtils.getResource(ResourceType.GUI, "holder_right.png");
     private static final ResourceLocation BUTTON = MekanismUtils.getResource(ResourceType.GUI, "button.png");
     private static final ResourceLocation LEFT_BUTTON = MekanismUtils.getResource(ResourceType.GUI_BUTTON, "left.png");
@@ -95,6 +100,8 @@ public final class MeInterfaceWindowOverlay {
             for (GuiWindow window : gui.getWindows()) {
                 if (window instanceof MeInterfaceWindow interfaceWindow && interfaceWindow.matches(packet.pos())) {
                     interfaceWindow.applyState(packet.config(), packet.inventory());
+                    interfaceWindow.autoCrafting = packet.autoCrafting();
+                    interfaceWindow.status = packet.status();
                     return;
                 }
             }
@@ -222,6 +229,8 @@ public final class MeInterfaceWindowOverlay {
         private int editingSlot = -1;
         private int refreshTicks;
         private final GuiTextField amountField;
+        private boolean autoCrafting;
+        private Component status = Component.empty();
 
         private MeInterfaceWindow(IGuiWrapper gui, int x, int y, Target target) {
             super(gui, x, y, WINDOW_WIDTH, WINDOW_HEIGHT, SelectedWindowData.UNSPECIFIED);
@@ -237,6 +246,27 @@ public final class MeInterfaceWindowOverlay {
             this.amountField.setInputValidator(value -> value >= '0' && value <= '9');
             this.amountField.setEnterHandler(this::commitAmount);
             this.amountField.setVisible(false);
+            addChild(new MekanismButton(gui, relativeX + 8, relativeY + AMOUNT_FIELD_Y - 1, AUTO_BUTTON_WIDTH, 14,
+                    Component.translatable("gui.mekenergistics.me_interface.auto_crafting"),
+                    (element, mouseX, mouseY) -> toggleAutoCrafting()) {
+                @Override
+                public void updateTooltip(int mouseX, int mouseY) {
+                    setTooltip(Tooltip.create(Component.translatable(MeInterfaceWindow.this.autoCrafting
+                            ? "gui.mekenergistics.me_interface.auto_crafting.on"
+                            : "gui.mekenergistics.me_interface.auto_crafting.off")));
+                    super.updateTooltip(mouseX, mouseY);
+                }
+
+                @Override
+                protected int getButtonTextColor(int mouseX, int mouseY) {
+                    return MeInterfaceWindow.this.autoCrafting ? 0x159515 : 0x555555;
+                }
+
+                @Override
+                protected boolean displayButtonTextShadow() {
+                    return false;
+                }
+            });
             requestState();
         }
 
@@ -251,6 +281,13 @@ public final class MeInterfaceWindowOverlay {
                 this.config.add(i < configuredStacks.size() ? configuredStacks.get(i) : null);
                 this.inventory.add(i < inventoryStacks.size() ? inventoryStacks.get(i) : null);
             }
+        }
+
+        private boolean toggleAutoCrafting() {
+            this.autoCrafting = !this.autoCrafting;
+            PacketDistributor.sendToServer(new SetInterfaceAutoCraftingPacket(
+                    this.target.machine().getAeOwnerTile().getBlockPos(), this.autoCrafting));
+            return true;
         }
 
         private void requestState() {
@@ -410,6 +447,8 @@ public final class MeInterfaceWindowOverlay {
                 drawSlot(guiGraphics, minecraft, slotX, relativeY + INVENTORY_ROW_Y,
                         slotWidth, slotHeight, this.inventory.get(column), false);
             }
+            drawScrollingString(guiGraphics, this.status, 8, STATUS_Y, TextAlignment.LEFT,
+                    titleTextColor(), width - 16, 0, false);
             if (amountButtonAt(mouseX, mouseY) >= 0) {
                 guiGraphics.renderTooltip(font(), INTERFACE_AMOUNT_TOOLTIP, mouseX - getGuiLeft(), mouseY - getGuiTop());
             }

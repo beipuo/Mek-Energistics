@@ -7,8 +7,11 @@
 Features
 
 - ME Passive Crafting Upgrade: an optional stock target per machine. Crafting starts when the network holds less of a pattern's main output than the first number and stops at the second. Work already in the machine counts as stock. Off by default.
+- ME Passive Crafting Upgrade: a reserve per machine that stays in the network for every ingredient, and a pattern order: rotate (default), slot order, or lowest stock first.
+- ME Supply Interface Upgrade: optional auto-crafting. What the network does not hold at all is ordered from a crafting CPU once half of a slot is used up, so machines can feed each other. A failed order is tried again after 5 seconds, then at growing intervals up to a minute. Off by default.
+- The pattern and interface windows and Jade show what the upgrade is doing or waiting for, such as a missing ingredient, a reached stock target or a full network.
 - ME Output Interface Upgrade is now called **ME Supply Interface Upgrade**; the item ID is unchanged. It also supplies fluids and chemicals: right-click a slot of the window with a filled container to mark its contents.
-- Memory cards also copy the smart multiplication switch, the passive crafting settings and the interface configuration, and work on Mekanism and add-on machines with ME upgrades.
+- Memory cards also copy the smart multiplication switch, the passive crafting settings and the interface configuration with its auto-crafting switch, and work on Mekanism and add-on machines with ME upgrades.
 - New server option `passiveCraftingUsesEnergy` (off by default): passive crafting pays AE power for the inputs it takes.
 
 Changed behaviour
@@ -48,15 +51,18 @@ Code structure
 - ME blocks share one lifecycle implementation instead of repeating it in about 90 classes.
 - Removed the generic machine and ten utility machine classes that no registered block used.
 
-Existing save data and the public API are unchanged. One network packet was added, so client and server must both be updated. The installation recipes use the new type `mekenergistics:machine_installation`.
+Existing save data and the public API are unchanged. Network packets were added, so client and server must both be updated. The installation recipes use the new type `mekenergistics:machine_installation`.
 
 ### 中文
 
 新功能
 
 - ME 被动合成升级：每台机器可设库存目标。网络中样板主产物低于第一个数量时开始合成，达到第二个数量时停止；机器里正在加工的也计入库存。默认关闭。
+- ME 被动合成升级：每台机器可设保留数量，每种原料都会在网络中留下这么多；样板顺序可选轮流（默认）、按顺序或最缺优先。
+- ME 供料接口升级：可开启自动下单。网络中完全没有的材料，会在格内库存用掉一半后向合成处理器下单，几台机器可以互相供料。下单失败后 5 秒重试，之后间隔逐步延长，最长一分钟。默认关闭。
+- 样板窗口、接口窗口和 Jade 会显示升级正在做什么或在等什么，例如缺少的原料、已达到库存目标、网络已满。
 - “ME 输出接口升级”更名为 **ME 供料接口升级**，物品 ID 不变。现在也能供应流体和化学品：手持装有内容物的容器右键窗口中的格子即可标记。
-- 记忆卡现在还会复制智能倍增开关、被动合成设置和接口配置，并可用于安装了 ME 升级的 Mekanism 及附属模组机器。
+- 记忆卡现在还会复制智能倍增开关、被动合成设置和接口配置（含自动下单开关），并可用于安装了 ME 升级的 Mekanism 及附属模组机器。
 - 新增服务端选项 `passiveCraftingUsesEnergy`（默认关闭）：被动合成取料时消耗 AE 能量。
 
 行为变化
@@ -96,7 +102,7 @@ Existing save data and the public API are unchanged. One network packet was adde
 - ME 方块共用一份生命周期实现，不再在约 90 个类里各写一遍。
 - 移除没有任何已注册方块使用的通用机器类和十个工具机器类。
 
-已有存档数据和公开 API 均未改变。新增了一个网络数据包，客户端和服务端需要一起更新。安装配方改用新类型 `mekenergistics:machine_installation`。
+已有存档数据和公开 API 均未改变。新增了几个网络数据包，客户端和服务端需要一起更新。安装配方改用新类型 `mekenergistics:machine_installation`。
 
 ## 3.1.0
 

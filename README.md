@@ -76,8 +76,8 @@ If an optional mod is installed but its version is not supported, the matching i
 Plain Mekanism machines can also join the ME network without being replaced, by installing an upgrade card in their Mekanism upgrade slot:
 
 - **ME Pattern Provider Upgrade** – adds the built-in pattern provider assembly.
-- **ME Passive Crafting Upgrade** – requires the pattern provider; periodically submits the installed patterns directly from ME storage (interval 1–72000 ticks, multiplier 1–64 per order). An optional stock target starts crafting below one amount and stops at another.
-- **ME Supply Interface Upgrade** – keeps configured items, fluids and chemicals stocked in the machine from ME storage. Cannot be combined with the other two cards, and cannot be removed while it still holds stock.
+- **ME Passive Crafting Upgrade** – requires the pattern provider; periodically submits the installed patterns directly from ME storage (interval 1–72000 ticks, multiplier 1–64 per order). An optional stock target starts crafting below one amount and stops at another, a reserve stays in the network untouched, and patterns run in rotation, in slot order or lowest stock first.
+- **ME Supply Interface Upgrade** – keeps configured items, fluids and chemicals stocked in the machine from ME storage. With auto-crafting switched on it orders what the network lacks. Cannot be combined with the other two cards, and cannot be removed while it still holds stock.
 
 ## Troubleshooting
 

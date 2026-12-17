@@ -6,13 +6,16 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Server-to-client snapshot of one machine's ME output interface config. */
-public record InterfaceConfigSyncPacket(BlockPos pos, List<GenericStack> config, List<GenericStack> inventory)
+public record InterfaceConfigSyncPacket(BlockPos pos, List<GenericStack> config, List<GenericStack> inventory,
+        boolean autoCrafting, Component status)
         implements CustomPacketPayload {
     public static final Type<InterfaceConfigSyncPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(MekEnergistics.MODID, "interface_config_sync"));
@@ -30,6 +33,8 @@ public record InterfaceConfigSyncPacket(BlockPos pos, List<GenericStack> config,
         for (GenericStack stack : packet.inventory) {
             GenericStack.writeBuffer(stack, buffer);
         }
+        buffer.writeBoolean(packet.autoCrafting);
+        ComponentSerialization.TRUSTED_STREAM_CODEC.encode(buffer, packet.status);
     }
 
     private static InterfaceConfigSyncPacket read(RegistryFriendlyByteBuf buffer) {
@@ -44,7 +49,8 @@ public record InterfaceConfigSyncPacket(BlockPos pos, List<GenericStack> config,
         for (int i = 0; i < inventorySize; i++) {
             inventory.add(GenericStack.readBuffer(buffer));
         }
-        return new InterfaceConfigSyncPacket(pos, config, inventory);
+        return new InterfaceConfigSyncPacket(pos, config, inventory,
+                buffer.readBoolean(), ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buffer));
     }
 
     public static void handle(InterfaceConfigSyncPacket packet, IPayloadContext context) {

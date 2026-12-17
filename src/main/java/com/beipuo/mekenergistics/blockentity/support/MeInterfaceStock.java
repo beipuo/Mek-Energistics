@@ -2,6 +2,7 @@ package com.beipuo.mekenergistics.blockentity.support;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IStorageService;
 import appeng.api.stacks.AEKey;
@@ -9,33 +10,46 @@ import appeng.api.stacks.GenericStack;
 import appeng.api.storage.MEStorage;
 import appeng.api.storage.StorageHelper;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
+import com.beipuo.mekenergistics.upgrade.MeAutomationStatus;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceConfig;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceInventory;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Stock kept by the ME output interface upgrade: the configured targets, the items currently held,
- * and leftovers the network would not take back.
+ * Stock kept by the ME supply interface upgrade: the configured targets, the items currently held,
+ * orders for what the network lacks, and leftovers the network would not take back.
  */
 final class MeInterfaceStock {
     private static final String TAG_RECOVERY = "MeInterfaceRecovery";
+    private static final String TAG_AUTO_CRAFTING = "MeInterfaceAutoCrafting";
 
     private final IActionSource actionSource;
+    private final BooleanSupplier active;
     private final Runnable onChange;
     private final MeInterfaceConfig config;
     private final MeInterfaceInventory inventory;
     private final List<GenericStack> recovery = new ArrayList<>();
+    private final MeInterfaceCrafting crafting;
+    /** What the last restocking could not get from the network, per slot. */
+    private final long[] shortfall = new long[MeInterfaceConfig.SLOT_COUNT];
+    private boolean autoCrafting;
 
-    MeInterfaceStock(IActionSource actionSource, Runnable onChange) {
+    MeInterfaceStock(IActionSource actionSource, Supplier<IGridNode> node, BooleanSupplier active,
+            Runnable onChange) {
+        this.active = active;
         this.actionSource = actionSource;
         this.onChange = onChange;
         this.config = new MeInterfaceConfig(onChange);
         this.inventory = new MeInterfaceInventory(onChange);
+        this.crafting = new MeInterfaceCrafting(MeInterfaceConfig.SLOT_COUNT, node, actionSource, this::acceptCrafted, onChange);
     }
 
     MeInterfaceConfig config() {
@@ -44,6 +58,64 @@ final class MeInterfaceStock {
 
     MeInterfaceInventory inventory() {
         return this.inventory;
+    }
+
+    MeInterfaceCrafting crafting() {
+        return this.crafting;
+    }
+
+    boolean isAutoCrafting() {
+        return this.autoCrafting;
+    }
+
+    void setAutoCrafting(boolean enabled) {
+        if (enabled == this.autoCrafting) {
+            return;
+        }
+        this.autoCrafting = enabled;
+        if (!enabled) {
+            this.crafting.cancelAll();
+        }
+        this.onChange.run();
+    }
+
+    /** Products of an order go straight into the slot; what it does not need stays in the network. */
+    private long acceptCrafted(int slot, AEKey key, long amount, Actionable mode) {
+        GenericStack configured = this.config.getStack(slot);
+        GenericStack stocked = this.inventory.getStack(slot);
+        // After the upgrade is removed nothing would empty the slot again.
+        if (!this.active.getAsBoolean() || configured == null || !configured.what().equals(key) || stocked != null && !stocked.what().equals(key)) {
+            return 0;
+        }
+        long missing = configured.amount() - (stocked == null ? 0 : stocked.amount());
+        return missing <= 0 ? 0 : this.inventory.insert(slot, key, Math.min(amount, missing), mode);
+    }
+
+    /** Problems first, then running orders. */
+    MeAutomationStatus status() {
+        MeAutomationStatus ordering = null;
+        for (int slot = 0; slot < this.config.size(); slot++) {
+            GenericStack configured = this.config.getStack(slot);
+            if (configured == null || this.shortfall[slot] <= 0) {
+                continue;
+            }
+            MeInterfaceCrafting.State state = this.crafting.state(slot);
+            if (this.autoCrafting && state == MeInterfaceCrafting.State.NONE && !needsOrder(configured, this.shortfall[slot])) {
+                continue;
+            }
+            MeAutomationStatus status = MeAutomationStatus.of(switch (state) {
+                case NONE -> MeAutomationStatus.Kind.MISSING;
+                case NO_PATTERN -> MeAutomationStatus.Kind.NO_PATTERN_FOR;
+                case ORDERING -> MeAutomationStatus.Kind.ORDERING;
+                case FAILED -> MeAutomationStatus.Kind.ORDER_FAILED;
+            }, configured.what(), this.shortfall[slot]);
+            if (state != MeInterfaceCrafting.State.ORDERING) {
+                return status;
+            }
+            ordering = ordering == null ? status : ordering;
+        }
+        return ordering != null ? ordering : MeAutomationStatus.of(this.config.hasConfiguredSlots()
+                ? MeAutomationStatus.Kind.SUPPLIED : MeAutomationStatus.Kind.NOT_CONFIGURED);
     }
 
     boolean hasRecovery() {
@@ -62,7 +134,7 @@ final class MeInterfaceStock {
      * @param supplying false while the machine is switched off by redstone: nothing new is taken or
      *                  fed, but stock that is no longer configured still returns to the network
      */
-    boolean process(@Nullable IGrid grid, MeInputLayout layout, boolean supplying) {
+    boolean process(@Nullable IGrid grid, Level level, MeInputLayout layout, boolean supplying) {
         MEStorage network = networkStorage(grid);
         boolean changed = network != null && flushRecovery(network);
         if (!layout.isEmpty()) {
@@ -73,6 +145,7 @@ final class MeInterfaceStock {
         if (network != null) {
             for (int slot = 0; slot < this.config.size(); slot++) {
                 changed |= restock(slot, grid, network, supplying);
+                order(slot, grid, network, level, supplying);
             }
         }
         return changed;
@@ -106,9 +179,37 @@ final class MeInterfaceStock {
         return routed > 0;
     }
 
+    private static boolean needsOrder(GenericStack configured, long missing) {
+        return missing > 0 && missing >= configured.amount() - configured.amount() / 2;
+    }
+
+    /**
+     * Orders what the network does not hold at all. It waits until half the target is used up, so
+     * that a machine taking single items does not start a crafting job for each of them.
+     */
+    private void order(int slot, IGrid grid, MEStorage network, Level level, boolean supplying) {
+        GenericStack configured = this.config.getStack(slot);
+        if (!this.autoCrafting || configured == null || !this.crafting.isFor(slot, configured.what())) {
+            this.crafting.cancel(slot);
+        }
+        if (!this.autoCrafting || configured == null) {
+            return;
+        }
+        long missing = this.shortfall[slot];
+        AEKey key = configured.what();
+        // The cached inventory may still count what restocking has just taken.
+        if (supplying && needsOrder(configured, missing)
+                && network.extract(key, 1, Actionable.SIMULATE, this.actionSource) <= 0) {
+            this.crafting.request(slot, key, missing, grid, level);
+        } else {
+            this.crafting.settle(slot);
+        }
+    }
+
     private boolean restock(int slot, IGrid grid, MEStorage network, boolean supplying) {
         GenericStack configured = this.config.getStack(slot);
         GenericStack stocked = this.inventory.getStack(slot);
+        this.shortfall[slot] = 0;
         if (configured == null || configured.amount() <= 0) {
             return stocked != null && returnStock(slot, stocked, network);
         }
@@ -125,6 +226,7 @@ final class MeInterfaceStock {
         long capacity = this.inventory.insert(slot, key, missing, Actionable.SIMULATE);
         long extracted = capacity <= 0 ? 0
                 : StorageHelper.poweredExtraction(grid.getEnergyService(), network, key, capacity, this.actionSource);
+        this.shortfall[slot] = Math.max(0, capacity - Math.max(0, extracted));
         if (extracted <= 0) {
             return changed;
         }
@@ -194,6 +296,8 @@ final class MeInterfaceStock {
     void save(CompoundTag tag, HolderLookup.Provider registries) {
         this.config.save(tag, registries);
         this.inventory.save(tag, registries);
+        this.crafting.save(tag, registries);
+        tag.putBoolean(TAG_AUTO_CRAFTING, this.autoCrafting);
         if (this.recovery.isEmpty()) {
             tag.remove(TAG_RECOVERY);
             return;
@@ -208,6 +312,8 @@ final class MeInterfaceStock {
     void load(CompoundTag tag, HolderLookup.Provider registries) {
         this.config.load(tag, registries);
         this.inventory.load(tag, registries);
+        this.crafting.load(tag, registries);
+        this.autoCrafting = tag.getBoolean(TAG_AUTO_CRAFTING);
         this.recovery.clear();
         ListTag list = tag.getList(TAG_RECOVERY, CompoundTag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
