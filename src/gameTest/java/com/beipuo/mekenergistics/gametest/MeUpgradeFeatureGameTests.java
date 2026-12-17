@@ -514,23 +514,90 @@ public final class MeUpgradeFeatureGameTests {
     /** Green dye fits both slots of a combiner and blue dye only the first, so the interface must use the second. */
     @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
     public static void interfaceKeepsTheOnlySlotOfThePatternFree(GameTestHelper helper) {
-        suppliedCombiner(helper, Items.GREEN_DYE, List.of(Items.BLUE_DYE), Items.CYAN_DYE, 4, true);
+        suppliedCombiner(helper, "mekanism:combiner", Items.GREEN_DYE, List.of(Items.BLUE_DYE), Items.CYAN_DYE, 4, true);
     }
 
     /** The other way round: red dye arrives first and must not take the only slot of blue dye. */
     @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
     public static void patternsKeepTheOnlySlotOfTheSupplyFree(GameTestHelper helper) {
-        suppliedCombiner(helper, Items.BLUE_DYE, List.of(Items.RED_DYE), Items.PURPLE_DYE, 4, false);
+        suppliedCombiner(helper, "mekanism:combiner", Items.BLUE_DYE, List.of(Items.RED_DYE), Items.PURPLE_DYE, 4, false);
     }
 
     @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
     public static void completePatternsStillFitBesideTheSupply(GameTestHelper helper) {
-        suppliedCombiner(helper, Items.COBBLESTONE, List.of(Items.FLINT, Items.COBBLESTONE), Items.GRAVEL, 1, true);
+        suppliedCombiner(helper, "mekanism:combiner", Items.COBBLESTONE, List.of(Items.FLINT, Items.COBBLESTONE), Items.GRAVEL, 1, true);
     }
 
-    private static void suppliedCombiner(GameTestHelper helper, Item supplied, List<Item> inputs, Item output,
-            int perCraft, boolean supplyFirst) {
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
+    public static void suppliedFactoryOfMekanism(GameTestHelper helper) {
+        suppliedCombiner(helper, "mekanism:ultimate_combining_factory", Items.GREEN_DYE, List.of(Items.BLUE_DYE), Items.CYAN_DYE, 4, true);
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
+    public static void suppliedFactoryOfMekanismExtras(GameTestHelper helper) {
+        suppliedCombiner(helper, "mekanism_extras:absolute_combining_factory", Items.GREEN_DYE, List.of(Items.BLUE_DYE), Items.CYAN_DYE, 4, true);
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
+    public static void suppliedFactoryOfEvolvedMekanism(GameTestHelper helper) {
+        suppliedCombiner(helper, "evolvedmekanism:overclocked_combining_factory", Items.BLUE_DYE, List.of(Items.RED_DYE), Items.PURPLE_DYE, 4, false);
+    }
+
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
+    public static void suppliedNativeFactory(GameTestHelper helper) {
+        suppliedCombiner(helper, "mekenergistics:me_ultimate_combining_factory", Items.COBBLESTONE, List.of(Items.FLINT), Items.GRAVEL, 1, true);
+    }
+
+    /** Every block that takes all three upgrades runs with them, and its state survives saving. */
+    @GameTest(template = "empty_3x3x3", timeoutTicks = 4_000)
+    public static void everyMachineRunsWithAllUpgrades(GameTestHelper helper) {
         setup(helper, "mekanism:combiner", AEItems.ITEM_CELL_1K.asItem());
+        var blocks = BuiltInRegistries.BLOCK.stream().filter(net.minecraft.world.level.block.EntityBlock.class::isInstance).iterator();
+        var tested = new java.util.TreeMap<String, Integer>();
+        ResourceLocation[] current = new ResourceLocation[1];
+        helper.onEachTick(() -> {
+            if (helper.getTick() % 3 != 0) {
+                return;
+            }
+            if (current[0] != null) {
+                var saved = tile(helper, MACHINE).saveWithFullMetadata(helper.getLevel().registryAccess());
+                tile(helper, MACHINE).loadWithComponents(saved, helper.getLevel().registryAccess());
+                helper.assertTrue(support(helper, MACHINE).isInterfaceMode() && !support(helper, MACHINE).isInterfaceOnly()
+                        && machine(helper, MACHINE).getPassiveCraftingCards() == 4
+                        && support(helper, MACHINE).getInterfaceConfig().getStack(0) != null, current[0] + " lost its state");
+                tested.merge(current[0].getNamespace(), 1, Integer::sum);
+                current[0] = null;
+            }
+            while (blocks.hasNext()) {
+                var block = blocks.next();
+                var entity = ((net.minecraft.world.level.block.EntityBlock) block).newBlockEntity(
+                        helper.absolutePos(MACHINE), block.defaultBlockState());
+                if (!(entity instanceof TileEntityMekanism) || !(entity instanceof MeAeMachine)
+                        || !(entity instanceof MeUpgradeStateOwner)) {
+                    continue;
+                }
+                helper.setBlock(MACHINE, Blocks.AIR);
+                helper.setBlock(MACHINE, block);
+                if (!(helper.getBlockEntity(MACHINE) instanceof MeUpgradeStateOwner owner)
+                        || !owner.getMeUpgradeContainer().install(MeUpgradeType.PATTERN_PROVIDER).successful()
+                        || !owner.getMeUpgradeContainer().install(MeUpgradeType.OUTPUT_INTERFACE).successful()
+                        || !owner.getMeUpgradeContainer().install(MeUpgradeType.PASSIVE_CRAFTING, 4).successful()) {
+                    continue;
+                }
+                current[0] = BuiltInRegistries.BLOCK.getKey(block);
+                machine(helper, MACHINE).getPatternSlots().getFirst().setStack(pattern());
+                support(helper, MACHINE).getInterfaceConfig().setStack(0, new GenericStack(AEItemKey.of(Items.COBBLESTONE), 8));
+                return;
+            }
+            MekEnergistics.LOGGER.info("Machines tested with all upgrades: {}", tested);
+            helper.assertTrue(tested.size() >= 4, "only tested " + tested);
+            helper.succeed();
+        });
+    }
+
+    private static void suppliedCombiner(GameTestHelper helper, String machine, Item supplied, List<Item> inputs,
+            Item output, int perCraft, boolean supplyFirst) {
+        setup(helper, machine, AEItems.ITEM_CELL_1K.asItem());
         Runnable seedSupply = () -> seed(helper, AEItemKey.of(supplied), 200);
         Runnable seedInput = () -> seed(helper, AEItemKey.of(inputs.getFirst()), 4);
         helper.startSequence().thenExecuteAfter(1, () -> {
