@@ -1,5 +1,6 @@
 package com.beipuo.mekenergistics.mixin;
 
+import com.beipuo.mekenergistics.blockentity.support.MePatternSlotTransfer;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeNativeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
@@ -109,6 +110,7 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
         if ((Object) this instanceof MeNativeMachine machine) {
             machine.saveNativeMeState(tag, registries);
         }
+        MePatternSlotTransfer.limitContainerList((TileEntityMekanism) (Object) this, tag, registries);
     }
 
     @Inject(method = "loadAdditional", at = @At("RETURN"))

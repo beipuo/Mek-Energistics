@@ -32,6 +32,7 @@ import com.beipuo.mekenergistics.upgrade.MeInterfaceConfig;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceInventory;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingDispatcher;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingSettings;
+import java.util.BitSet;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -956,6 +957,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
     public final void loadSlots(CompoundTag tag, HolderLookup.Provider registries) {
         boolean migrated = tag.getInt(TAG_PATTERN_SCHEMA) < AE_PATTERN_SCHEMA;
+        BitSet storedByMekanism = MePatternSlotTransfer.patternsInContainerList(this.ownerTile, tag);
         retainHiddenPatternSlots(tag);
         // The cache is rebuilt once below instead of after every restored slot.
         boolean nested = this.updatingPatternSlots;
@@ -963,7 +965,12 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         try {
             for (int i = 0; i < this.patternSlots.size(); i++) {
                 if (tag.contains(TAG_PATTERN_SLOT_PREFIX + i)) {
-                    this.patternSlots.get(i).deserializeNBT(registries, tag.getCompound(TAG_PATTERN_SLOT_PREFIX + i));
+                    CompoundTag slotTag = tag.getCompound(TAG_PATTERN_SLOT_PREFIX + i);
+                    // Up to 3.1.0 some Evolved Mekanism based machines saved these tags from slots
+                    // the player never saw; the real patterns are only in Mekanism's own list.
+                    if (!slotTag.isEmpty() || !storedByMekanism.get(i)) {
+                        this.patternSlots.get(i).deserializeNBT(registries, slotTag);
+                    }
                 }
             }
             if (migrated && !hasPatternSlotTags(tag)) {

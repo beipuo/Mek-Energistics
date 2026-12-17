@@ -19,6 +19,9 @@ Fixes
 - Breaking a machine with ME contents no longer crashes (#33).
 - Upgrading a machine with the ME Factory Installer in a crafting grid keeps its contents, energy, upgrades and settings.
 - ME Alloyer, Solidification Chamber, Thermalizer and Chemixer: patterns inserted in the window reach the pattern provider.
+  Patterns inserted before this update are recovered from the old save or item.
+- With 8 or more pattern pages and without Evolved Mekanism, reloading a machine no longer puts copies of patterns into its own slots.
+- Custom names of 42 standalone ME machines are shown in the pattern access terminal.
 - The smart multiplication button shows the real state on every ME machine.
 - Third-party machines with ME upgrades keep queued inputs, interface stock and settings when broken and placed again.
 - Changing the number of pattern pages no longer wipes the inventory of machines stored as items.
@@ -51,6 +54,9 @@ Save data, network packets and the public API are unchanged. The installation re
 - 破坏含有 ME 内容的机器不再崩溃（#33）。
 - 在工作台用 ME 工厂安装器升级机器时，保留其内容物、能量、升级和设置。
 - ME 合金机、固化仓、热力控制器和化学混合器：在界面中放入的样板现在能被样板供应器读到。
+  更新前放入的样板会从旧存档或旧物品中恢复。
+- 样板页数为 8 页或更多且未安装 Evolved Mekanism 时，重新加载机器不再把样板复制进机器自身的槽位。
+- 42 种独立 ME 机器的自定义名称现在会显示在样板访问终端中。
 - 所有 ME 机器的智能倍增按钮都显示真实状态。
 - 装有 ME 升级的第三方机器被破坏并重新放置后，保留排队原料、接口库存和设置。
 - 修改样板页数后，以物品形式存放的机器不再丢失库存。

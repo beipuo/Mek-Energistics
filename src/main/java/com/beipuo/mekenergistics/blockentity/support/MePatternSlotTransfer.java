@@ -7,11 +7,17 @@ import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
+import java.util.BitSet;
 import java.util.List;
+import mekanism.api.DataHandlerUtils;
+import mekanism.common.registries.MekanismDataComponents;
+import mekanism.common.attachments.containers.item.AttachedItems;
 import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.common.tile.base.TileEntityMekanism;
 import mekanism.common.tile.base.TileEntityUpdateable;
+import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
@@ -31,6 +37,8 @@ public final class MePatternSlotTransfer {
     private static final String TAG_ITEM_PATTERN_SLOTS = "PatternSlots";
     private static final String TAG_ITEM_ME_STATE = "MeState";
     private static final String TAG_AE_OUTPUT_MODE = "AeOutputMode";
+
+    private static final int MAX_NUMBERED_SLOTS = 128;
 
     private MePatternSlotTransfer() {
     }
@@ -153,8 +161,82 @@ public final class MePatternSlotTransfer {
                 && stack.is(tile.getBlockState().getBlock().asItem())) {
             BlockItem.setBlockEntityData(stack, tile.getType(), blockEntityData);
         }
-        load(tile, registries, transferData.getCompound(TAG_ITEM_PATTERN_SLOTS));
-        loadMeState(tile, registries, transferData.getCompound(TAG_ITEM_ME_STATE));
+        CompoundTag patternSlots = transferData.getCompound(TAG_ITEM_PATTERN_SLOTS);
+        CompoundTag meState = transferData.getCompound(TAG_ITEM_ME_STATE);
+        AttachedItems stored = stack.getOrDefault(MekanismDataComponents.ATTACHED_ITEMS, AttachedItems.EMPTY);
+        int firstPattern = firstPatternSlot(tile);
+        for (int i = firstPattern; i < stored.containers().size(); i++) {
+            // See AbstractMeAeSupport#loadSlots: an empty tag must not delete a stored pattern.
+            if (!stored.containers().get(i).isEmpty()) {
+                removeIfEmpty(patternSlots, TAG_PATTERN_SLOT + (i - firstPattern));
+                removeIfEmpty(meState, TAG_PATTERN_SLOT + (i - firstPattern));
+            }
+        }
+        load(tile, registries, patternSlots);
+        loadMeState(tile, registries, meState);
+    }
+
+    private static void removeIfEmpty(CompoundTag tag, String key) {
+        if (tag.contains(key) && tag.getCompound(key).isEmpty()) {
+            tag.remove(key);
+        }
+    }
+
+    private static int inventorySize(BlockEntity tile) {
+        return tile instanceof TileEntityMekanism machine && machine.hasInventory()
+                ? machine.getInventorySlots(null).size() : 0;
+    }
+
+    /**
+     * Mekanism numbers saved slots with a byte (Evolved Mekanism, when installed, with an int). With
+     * many pattern pages slot 256 is written as slot 0 and loads into the machine itself, replacing
+     * its contents with a copy of a pattern. Pattern slots have tags of their own, so those that a
+     * byte cannot number are left out of the list.
+     */
+    public static void limitContainerList(TileEntityMekanism tile, CompoundTag tag, HolderLookup.Provider registries) {
+        if (!(tile instanceof MeAeMachine) || !tag.contains("items")) {
+            return;
+        }
+        int size = inventorySize(tile);
+        int firstPattern = firstPatternSlot(tile);
+        int kept = Math.max(MAX_NUMBERED_SLOTS, firstPattern);
+        if (size <= kept || !tag.contains(TAG_PATTERN_SLOT + (size - firstPattern - 1))) {
+            return;
+        }
+        ListTag items = DataHandlerUtils.writeContents(registries, tile.getInventorySlots(null).subList(0, kept), "slot");
+        if (items.isEmpty()) {
+            tag.remove("items");
+        } else {
+            tag.put("items", items);
+        }
+    }
+
+    private static int firstPatternSlot(BlockEntity tile) {
+        return tile instanceof TileEntityMekanism machine && machine.hasInventory()
+                ? machineSlots(tile, machine.getInventorySlots(null)).size() : 0;
+    }
+
+    /** Pattern slot numbers for which Mekanism's own container list in {@code tag} holds an item. */
+    static BitSet patternsInContainerList(BlockEntity tile, CompoundTag tag) {
+        BitSet stored = new BitSet();
+        ListTag items = tag.getList("items", Tag.TAG_COMPOUND);
+        if (items.isEmpty()) {
+            return stored;
+        }
+        int firstPattern = firstPatternSlot(tile);
+        boolean ambiguousBytes = inventorySize(tile) > 256;
+        for (int i = 0; i < items.size(); i++) {
+            CompoundTag item = items.getCompound(i);
+            // Mekanism writes a byte, Evolved Mekanism replaces it with an int.
+            if (ambiguousBytes && item.contains("slot", Tag.TAG_BYTE)) {
+                continue;
+            }
+            int index = item.getInt("slot") - firstPattern;
+            if (index >= 0) {
+                stored.set(index);
+            }
+        }
+        return stored;
     }
 
     /** The machine's own slots: pattern slots are always appended after them. */
