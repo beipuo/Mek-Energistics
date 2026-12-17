@@ -49,8 +49,9 @@ public final class OmniBatchCompat {
 
     /**
      * Single batch owner for ME machines. OmniSequence dispatches CPUs it owns; everywhere else
-     * Mek-Energistics' own CPU batching is the owner. The guard mixin uses this on every CPU, so
-     * the present/absent matrices never run both batching engines over the same push.
+     * Mek-Energistics' own CPU batching is the owner. OmniSequence can still scale pushes on
+     * ordinary CPUs; {@code MeCraftingCpuBatching} leaves any push alone that already holds more
+     * than one craft, so the two engines never add up.
      */
     public static boolean isOmniManagedCpu(boolean omniBatchIntegrationLoaded, boolean coreOwnsCpu) {
         return omniBatchIntegrationLoaded && coreOwnsCpu;

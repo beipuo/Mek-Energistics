@@ -3,7 +3,6 @@ package com.beipuo.mekenergistics.crafting;
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.crafting.IPatternDetails;
-import appeng.api.crafting.PatternDetailsTooltip;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.energy.IEnergyService;
 import appeng.api.stacks.AEKey;
@@ -19,19 +18,19 @@ import com.beipuo.mekenergistics.mixin.ae2.ElapsedTimeTrackerAccessor;
 import com.beipuo.mekenergistics.mixin.ae2.ExecutingCraftingJobAccessor;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /** Batches already-planned AE2 tasks without changing pattern planning granularity. */
 public final class MeCraftingCpuBatching {
+
+    private static final double POWER_EPSILON = 0.01;
 
     private MeCraftingCpuBatching() {
     }
 
     public static boolean pushPattern(ICraftingProvider provider, IPatternDetails details,
             KeyCounter[] baseInputs, ListCraftingInventory inventory, ExecutingCraftingJob job,
-            IEnergyService energyService, Level level, PatternPusher pusher) {
+            IEnergyService energyService, PatternPusher pusher) {
         if (!(provider instanceof MeAeSupportOwner owner)
                 || !owner.isSmartPatternMultiplicationEnabled()) {
             return pusher.push(provider, details, baseInputs);
@@ -40,7 +39,10 @@ public final class MeCraftingCpuBatching {
         ExecutingCraftingJobAccessor jobAccess = (ExecutingCraftingJobAccessor) job;
         // Native AE2 CPUs can submit the whole extractable task balance to the persistent smart queue.
         // Immediate physical capacity is only an admission limit for counted third-party provider APIs.
-        Batch batch = prepareBatch(details, baseInputs, inventory, jobAccess, energyService, level);
+        Batch batch = jobAccess != null
+                && jobAccess.mekenergistics$getTasks().get(details) instanceof CraftingTaskProgressAccessor progress
+                        ? prepareBatch(details, baseInputs, inventory, progress, energyService,
+                                CraftingCpuHelper.calculatePatternPower(baseInputs)) : null;
         if (batch == null) {
             return pusher.push(provider, details, baseInputs);
         }
@@ -69,95 +71,116 @@ public final class MeCraftingCpuBatching {
         }
     }
 
+    /**
+     * Extracts as many further copies of the craft in {@code baseInputs} as the task, the CPU
+     * inventory and the stored power allow, and merges them into it. Every lane keeps the single
+     * key AE2 already chose for it, because the machine queue tracks one key per lane.
+     *
+     * @return the extracted copies, or {@code null} when nothing can be added
+     */
     @Nullable
-    private static Batch prepareBatch(IPatternDetails details, KeyCounter[] baseInputs,
-            ListCraftingInventory inventory, ExecutingCraftingJobAccessor jobAccess,
-            IEnergyService energyService, Level level) {
-        if (details == null || baseInputs == null || baseInputs.length == 0 || jobAccess == null) {
+    static Batch prepareBatch(IPatternDetails details, KeyCounter[] baseInputs, ListCraftingInventory inventory,
+            CraftingTaskProgressAccessor taskProgress, IEnergyService energyService, double powerPerCraft) {
+        if (details == null || baseInputs == null || baseInputs.length == 0) {
             return null;
         }
-
-        Object progress = jobAccess.mekenergistics$getTasks().get(details);
-        if (!(progress instanceof CraftingTaskProgressAccessor taskProgress)) {
-            return null;
-        }
-        long remainingTasks = taskProgress.mekenergistics$getValue();
-        long maxExtraCopies = maxAdditionalCopies(details, remainingTasks);
-        if (maxExtraCopies <= 0) {
-            return null;
-        }
-
-        Batch extractedCandidate = null;
+        KeyCounter[] extraInputs = new KeyCounter[baseInputs.length];
         try {
-            Batch candidate = extractCandidate(details, maxExtraCopies, inventory, energyService, level, taskProgress);
-            if (candidate != null) {
-                extractedCandidate = candidate;
-                mergeInputs(baseInputs, candidate.extraInputs());
-                extractedCandidate = null;
-                return candidate;
-            }
-
-            long low = 0;
-            long high = maxExtraCopies;
-            while (low + 1 < high) {
-                long middle = low + (high - low) / 2;
-                candidate = extractCandidate(details, middle, inventory, energyService, level, taskProgress);
-                if (candidate == null) {
-                    high = middle;
-                } else {
-                    extractedCandidate = candidate;
-                    CraftingCpuHelper.reinjectPatternInputs(inventory, candidate.extraInputs());
-                    extractedCandidate = null;
-                    low = middle;
-                }
-            }
-            if (low <= 0) {
+            IPatternDetails.IInput[] patternInputs = details.getInputs();
+            long copies = maxAdditionalCopies(details, taskProgress.mekenergistics$getValue());
+            if (copies <= 0 || patternInputs.length != baseInputs.length) {
                 return null;
             }
-            candidate = extractCandidate(details, low, inventory, energyService, level, taskProgress);
-            if (candidate != null) {
-                extractedCandidate = candidate;
-                mergeInputs(baseInputs, candidate.extraInputs());
-                extractedCandidate = null;
+            List<GenericStack> lanes = new ArrayList<>(baseInputs.length);
+            KeyCounter perCraft = new KeyCounter();
+            for (int i = 0; i < baseInputs.length; i++) {
+                GenericStack lane = singleCraftLane(baseInputs[i], patternInputs[i]);
+                if (lane == null) {
+                    return null;
+                }
+                lanes.add(lane);
+                perCraft.add(lane.what(), lane.amount());
             }
-            return candidate;
+            for (var needed : perCraft) {
+                copies = Math.min(copies, inventory.extract(needed.getKey(), Long.MAX_VALUE, Actionable.SIMULATE)
+                        / needed.getLongValue());
+            }
+            copies = affordableExtraCopies(energyService, powerPerCraft, copies);
+            if (copies <= 0) {
+                return null;
+            }
+
+            KeyCounter outputs = new KeyCounter();
+            for (GenericStack output : details.getOutputs()) {
+                outputs.add(output.what(), Math.multiplyExact(output.amount(), copies));
+            }
+            KeyCounter containerItems = new KeyCounter();
+            for (int i = 0; i < lanes.size(); i++) {
+                AEKey remaining = patternInputs[i].getRemainingKey(lanes.get(i).what());
+                if (remaining != null) {
+                    containerItems.add(remaining, Math.multiplyExact(patternInputs[i].getMultiplier(), copies));
+                }
+            }
+            for (int i = 0; i < lanes.size(); i++) {
+                GenericStack lane = lanes.get(i);
+                extraInputs[i] = new KeyCounter();
+                long wanted = Math.multiplyExact(lane.amount(), copies);
+                long extracted = inventory.extract(lane.what(), wanted, Actionable.MODULATE);
+                extraInputs[i].add(lane.what(), extracted);
+                if (extracted != wanted) {
+                    throw new IllegalStateException("CPU inventory changed while batching " + lane.what());
+                }
+            }
+            for (int i = 0; i < baseInputs.length; i++) {
+                baseInputs[i].addAll(extraInputs[i]);
+            }
+            return new Batch(copies, extraInputs, outputs, containerItems, powerPerCraft * copies, taskProgress);
         } catch (RuntimeException ex) {
-            if (extractedCandidate != null) {
-                CraftingCpuHelper.reinjectPatternInputs(inventory, extractedCandidate.extraInputs());
-            }
+            CraftingCpuHelper.reinjectPatternInputs(inventory, extraInputs);
             MekEnergistics.LOGGER.warn("Unable to batch AE crafting task {}; using normal dispatch", details.getDefinition(), ex);
             return null;
         }
     }
 
+    /**
+     * The only key and amount of a lane holding exactly one craft. Returns {@code null} for lanes
+     * mixing substitutes, and for lanes another addon already filled with several crafts: adding
+     * copies on top of those would overrun the CPU's task balance.
+     */
     @Nullable
-    private static Batch extractCandidate(IPatternDetails details, long copies,
-            ListCraftingInventory inventory, IEnergyService energyService, Level level,
-            CraftingTaskProgressAccessor taskProgress) {
-        if (copies <= 0) {
+    private static GenericStack singleCraftLane(@Nullable KeyCounter lane, IPatternDetails.IInput input) {
+        if (lane == null || lane.size() != 1) {
             return null;
         }
-        KeyCounter outputs = new KeyCounter();
-        KeyCounter containerItems = new KeyCounter();
-        KeyCounter[] inputs = CraftingCpuHelper.extractPatternInputs(
-                new ScaledPatternDetails(details, copies), inventory, level, outputs, containerItems);
-        if (inputs == null) {
-            return null;
+        var entry = lane.getFirstEntry();
+        long largestTemplate = 0;
+        for (GenericStack possible : input.getPossibleInputs()) {
+            largestTemplate = Math.max(largestTemplate, possible.amount());
         }
+        return entry.getLongValue() <= 0 || entry.getLongValue() > largestTemplate * input.getMultiplier()
+                ? null : new GenericStack(entry.getKey(), entry.getLongValue());
+    }
 
-        double power = CraftingCpuHelper.calculatePatternPower(inputs);
-        if (energyService.extractAEPower(power, Actionable.SIMULATE, PowerMultiplier.CONFIG) < power - 0.01) {
-            CraftingCpuHelper.reinjectPatternInputs(inventory, inputs);
-            return null;
+    /** Copies payable on top of the base craft, whose own power AE2 charges after the push. */
+    private static long affordableExtraCopies(IEnergyService energyService, double powerPerCraft, long copies) {
+        if (copies <= 0 || powerPerCraft <= 0) {
+            return copies;
         }
-        return new Batch(copies, inputs, outputs, containerItems, power, taskProgress);
+        double wanted = powerPerCraft * (copies + 1.0);
+        double available = energyService.extractAEPower(wanted, Actionable.SIMULATE, PowerMultiplier.CONFIG);
+        if (available >= wanted - POWER_EPSILON) {
+            return copies;
+        }
+        return Math.min(copies, (long) Math.floor((available + POWER_EPSILON) / powerPerCraft) - 1);
     }
 
     static void commitBatch(Batch batch, ListCraftingInventory waitingFor,
             ElapsedTimeTrackerAccessor timeTracker, IEnergyService energyService) {
         long taskProgressBefore = batch.taskProgress().mekenergistics$getValue();
+        // Only the keys touched below can need restoring; the full list can be very large.
         KeyCounter waitingForBefore = new KeyCounter();
-        waitingForBefore.addAll(waitingFor.list);
+        snapshot(waitingFor.list, batch.outputs(), waitingForBefore);
+        snapshot(waitingFor.list, batch.containerItems(), waitingForBefore);
         double powerBefore = energyService.getStoredPower();
         try {
             for (var output : batch.outputs()) {
@@ -185,9 +208,17 @@ public final class MeCraftingCpuBatching {
         }
     }
 
+    private static void snapshot(KeyCounter source, KeyCounter keys, KeyCounter target) {
+        for (var entry : keys) {
+            target.set(entry.getKey(), source.get(entry.getKey()));
+        }
+    }
+
     private static void restoreCounter(KeyCounter target, KeyCounter snapshot) {
-        target.clear();
-        target.addAll(snapshot);
+        for (var entry : snapshot) {
+            target.set(entry.getKey(), entry.getLongValue());
+        }
+        target.removeZeros();
     }
 
     static void rollbackBatch(Batch batch, KeyCounter[] baseInputs,
@@ -223,20 +254,13 @@ public final class MeCraftingCpuBatching {
         return Math.max(0, totalLimit - 1);
     }
 
-    private static void mergeInputs(KeyCounter[] target, KeyCounter[] extra) {
-        if (target.length != extra.length) {
-            throw new IllegalArgumentException("Batch input lane count changed");
-        }
-        for (int i = 0; i < target.length; i++) {
-            target[i].addAll(extra[i]);
-        }
-    }
-
     private static void unmergeInputs(KeyCounter[] target, KeyCounter[] extra) {
         for (int i = 0; i < target.length; i++) {
             for (var entry : extra[i]) {
                 target[i].remove(entry.getKey(), entry.getLongValue());
             }
+            // A leftover zero entry still counts as a second key for the next provider.
+            target[i].removeZeros();
         }
     }
 
@@ -248,76 +272,5 @@ public final class MeCraftingCpuBatching {
     @FunctionalInterface
     public interface PatternPusher {
         boolean push(ICraftingProvider provider, IPatternDetails details, KeyCounter[] inputs);
-    }
-
-    static final class ScaledPatternDetails implements IPatternDetails {
-        private final IPatternDetails delegate;
-        private final IInput[] inputs;
-        private final List<GenericStack> outputs;
-
-        ScaledPatternDetails(IPatternDetails delegate, long copies) {
-            if (delegate == null || copies <= 0) {
-                throw new IllegalArgumentException("Pattern and positive copy count are required");
-            }
-            this.delegate = delegate;
-            IPatternDetails.IInput[] sourceInputs = delegate.getInputs();
-            this.inputs = new IInput[sourceInputs.length];
-            for (int i = 0; i < sourceInputs.length; i++) {
-                this.inputs[i] = new ScaledInput(sourceInputs[i], copies);
-            }
-            this.outputs = new ArrayList<>(delegate.getOutputs().size());
-            for (GenericStack output : delegate.getOutputs()) {
-                this.outputs.add(new GenericStack(
-                        output.what(), Math.multiplyExact(output.amount(), copies)));
-            }
-        }
-
-        @Override
-        public appeng.api.stacks.AEItemKey getDefinition() {
-            return this.delegate.getDefinition();
-        }
-
-        @Override
-        public IInput[] getInputs() {
-            return this.inputs;
-        }
-
-        @Override
-        public List<GenericStack> getOutputs() {
-            return this.outputs;
-        }
-
-        @Override
-        public boolean supportsPushInputsToExternalInventory() {
-            return this.delegate.supportsPushInputsToExternalInventory();
-        }
-
-        @Override
-        public PatternDetailsTooltip getTooltip(Level level, TooltipFlag flags) {
-            return this.delegate.getTooltip(level, flags);
-        }
-    }
-
-    private record ScaledInput(IPatternDetails.IInput delegate, long copies)
-            implements IPatternDetails.IInput {
-        @Override
-        public GenericStack[] getPossibleInputs() {
-            return this.delegate.getPossibleInputs();
-        }
-
-        @Override
-        public long getMultiplier() {
-            return Math.multiplyExact(this.delegate.getMultiplier(), this.copies);
-        }
-
-        @Override
-        public boolean isValid(AEKey input, Level level) {
-            return this.delegate.isValid(input, level);
-        }
-
-        @Override
-        public AEKey getRemainingKey(AEKey template) {
-            return this.delegate.getRemainingKey(template);
-        }
     }
 }
