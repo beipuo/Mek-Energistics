@@ -4,6 +4,19 @@
 
 ### English
 
+Features
+
+- ME Passive Crafting Upgrade: an optional stock target per machine. Crafting starts when the network holds less of a pattern's main output than the first number and stops at the second. Work already in the machine counts as stock. Off by default.
+- ME Output Interface Upgrade is now called **ME Supply Interface Upgrade**; the item ID is unchanged. It also supplies fluids and chemicals: right-click a slot of the window with a filled container to mark its contents.
+- Memory cards also copy the smart multiplication switch, the passive crafting settings and the interface configuration, and work on Mekanism and add-on machines with ME upgrades.
+- New server option `passiveCraftingUsesEnergy` (off by default): passive crafting pays AE power for the inputs it takes.
+
+Changed behaviour
+
+- Passive crafting and the supply interface pause while the machine's redstone setting switches it off. Outputs and stock that is no longer configured still return to the network. Pulse mode does not pause them.
+- Passive crafting no longer waits for the full multiplier: it crafts as many copies as the network and the machine allow.
+- An infuser with the interface upgrade keeps the chemical in its tank instead of returning it to the network.
+
 Performance
 
 - Batch sizes of smart pattern multiplication are derived from the free input capacity instead of a doubling search. With two ingredients and 18 input ports one capacity probe took about 10 ms before and takes about 1.5 µs now (synthetic measurement).
@@ -35,9 +48,22 @@ Code structure
 - ME blocks share one lifecycle implementation instead of repeating it in about 90 classes.
 - Removed the generic machine and ten utility machine classes that no registered block used.
 
-Save data, network packets and the public API are unchanged. The installation recipes use the new type `mekenergistics:machine_installation`.
+Existing save data and the public API are unchanged. One network packet was added, so client and server must both be updated. The installation recipes use the new type `mekenergistics:machine_installation`.
 
 ### 中文
+
+新功能
+
+- ME 被动合成升级：每台机器可设库存目标。网络中样板主产物低于第一个数量时开始合成，达到第二个数量时停止；机器里正在加工的也计入库存。默认关闭。
+- “ME 输出接口升级”更名为 **ME 供料接口升级**，物品 ID 不变。现在也能供应流体和化学品：手持装有内容物的容器右键窗口中的格子即可标记。
+- 记忆卡现在还会复制智能倍增开关、被动合成设置和接口配置，并可用于安装了 ME 升级的 Mekanism 及附属模组机器。
+- 新增服务端选项 `passiveCraftingUsesEnergy`（默认关闭）：被动合成取料时消耗 AE 能量。
+
+行为变化
+
+- 机器被红石设置关闭时，被动合成和供料接口会暂停；产物和不再配置的库存仍会退回网络。脉冲模式不受影响。
+- 被动合成不再等原料凑满设定倍率，网络和机器允许几份就做几份。
+- 安装接口升级的灌注机会保留罐中的化学品，不再把它退回网络。
 
 性能
 
@@ -70,7 +96,7 @@ Save data, network packets and the public API are unchanged. The installation re
 - ME 方块共用一份生命周期实现，不再在约 90 个类里各写一遍。
 - 移除没有任何已注册方块使用的通用机器类和十个工具机器类。
 
-存档数据、网络数据包和公开 API 均未改变。安装配方改用新类型 `mekenergistics:machine_installation`。
+已有存档数据和公开 API 均未改变。新增了一个网络数据包，客户端和服务端需要一起更新。安装配方改用新类型 `mekenergistics:machine_installation`。
 
 ## 3.1.0
 

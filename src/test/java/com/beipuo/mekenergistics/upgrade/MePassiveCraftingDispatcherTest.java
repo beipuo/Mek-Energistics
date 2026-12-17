@@ -149,6 +149,111 @@ class MePassiveCraftingDispatcherTest {
         assertEquals(List.of(MePassiveCraftingSettings.MAX_COPIES_PER_TICK), submitter.submittedAmounts());
     }
 
+    @Test
+    void submitsAsManyCopiesAsTheNetworkHolds() {
+        FakeKey iron = new FakeKey("dispatch_iron");
+        FakeStorage storage = new FakeStorage(Map.of(iron, 63L), 1_000);
+        RecordingSubmitter submitter = acceptingSubmitter();
+
+        assertTrue(MePassiveCraftingDispatcher.submitAvailable(List.of(pattern(iron, 1)), 64, null, storage,
+                SOURCE, submitter, new MePassiveCraftingSettings()));
+
+        assertEquals(List.of(63L), submitter.submittedAmounts());
+        assertEquals(0, storage.amount(iron));
+    }
+
+    @Test
+    void submitsAsManyCopiesAsTheMachineTakes() {
+        FakeKey iron = new FakeKey("dispatch_iron");
+        FakeStorage storage = new FakeStorage(Map.of(iron, 100L), 1_000);
+        RecordingSubmitter submitter = acceptingSubmitter();
+        MePassiveCraftingSettings settings = new MePassiveCraftingSettings();
+
+        MePassiveCraftingDispatcher.submitAvailable(List.of(pattern(iron, 1)), 64, null, storage, SOURCE,
+                machine(5, new KeyCounter(), submitter), settings);
+        MePassiveCraftingDispatcher.submitAvailable(List.of(pattern(iron, 1)), 64, null, storage, SOURCE,
+                machine(0, new KeyCounter(), submitter), settings);
+
+        assertEquals(List.of(5L), submitter.submittedAmounts());
+        assertEquals(95, storage.amount(iron));
+    }
+
+    @Test
+    void stockTargetCountsTheNetworkAndWorkInTheMachine() {
+        FakeKey ore = new FakeKey("dispatch_ore");
+        FakeKey dust = new FakeKey("dispatch_dust");
+        FakeStorage storage = new FakeStorage(Map.of(ore, 100L, dust, 3L), 1_000);
+        RecordingSubmitter submitter = acceptingSubmitter();
+        MePassiveCraftingSettings settings = new MePassiveCraftingSettings();
+        settings.setStockTarget(0, 20);
+        KeyCounter contents = new KeyCounter();
+        contents.add(ore, 4);
+        contents.add(dust, 1);
+        List<IPatternDetails> patterns = List.of(new TestPattern(ore, 1, List.of(new GenericStack(dust, 2))));
+
+        // 3 stored, 1 finished and 4 x 2 under way leave 8 wanted.
+        MePassiveCraftingDispatcher.submitAvailable(patterns, 64, null, storage, SOURCE,
+                machine(64, contents, submitter), settings);
+        assertEquals(List.of(4L), submitter.submittedAmounts());
+
+        contents.add(ore, 4);
+        MePassiveCraftingDispatcher.submitAvailable(patterns, 64, null, storage, SOURCE,
+                machine(64, contents, submitter), settings);
+        assertEquals(1, submitter.submittedAmounts().size(), "the target is already covered");
+    }
+
+    @Test
+    void patternsWithTheSameOutputShareOneStockTarget() {
+        FakeKey ore = new FakeKey("dispatch_ore");
+        FakeKey deepOre = new FakeKey("dispatch_deep_ore");
+        List<GenericStack> dust = List.of(new GenericStack(new FakeKey("dispatch_dust"), 1));
+        FakeStorage storage = new FakeStorage(Map.of(ore, 100L, deepOre, 100L), 1_000);
+        KeyCounter contents = new KeyCounter();
+        List<Long> submitted = new ArrayList<>();
+        MePassiveCraftingSettings settings = new MePassiveCraftingSettings();
+        settings.setStockTarget(0, 10);
+
+        MePassiveCraftingDispatcher.submitAvailable(
+                List.of(new TestPattern(ore, 1, dust), new TestPattern(deepOre, 1, dust)), 64, null, storage, SOURCE,
+                machine(64, contents, inputs -> {
+                    submitted.add(inputs[0].iterator().next().getLongValue());
+                    contents.addAll(inputs[0]);
+                    return true;
+                }), settings);
+
+        assertEquals(List.of(10L), submitted, "the second pattern must see the work of the first");
+    }
+
+    @Test
+    void submitsOnlyWhatThePowerPaysFor() {
+        FakeKey iron = new FakeKey("dispatch_iron");
+        FakeStorage storage = new FakeStorage(Map.of(iron, 64L), 1_000);
+        RecordingSubmitter submitter = acceptingSubmitter();
+        MePassiveCraftingDispatcher.Machine machine = machine(64, new KeyCounter(), submitter);
+
+        MePassiveCraftingDispatcher.submitAvailable(List.of(pattern(iron, 1)), 64, null, storage, SOURCE,
+                new MePassiveCraftingDispatcher.Machine() {
+                    @Override public long capacity(KeyCounter[] inputs) { return machine.capacity(inputs); }
+                    @Override public KeyCounter contents() { return machine.contents(); }
+                    @Override public GenericStack conversion(AEKey item) { return null; }
+                    @Override public boolean canPay(KeyCounter[] inputs) { return inputs[0].get(iron) <= 20; }
+                    @Override public boolean submit(KeyCounter[] inputs) { return machine.submit(inputs); }
+                }, new MePassiveCraftingSettings());
+
+        assertEquals(List.of(20L), submitter.submittedAmounts());
+    }
+
+    private static MePassiveCraftingDispatcher.Machine machine(long capacity, KeyCounter contents,
+            Predicate<KeyCounter[]> submitter) {
+        return new MePassiveCraftingDispatcher.Machine() {
+            @Override public long capacity(KeyCounter[] inputs) { return capacity; }
+            @Override public KeyCounter contents() { return contents; }
+            @Override public GenericStack conversion(AEKey item) { return null; }
+            @Override public boolean canPay(KeyCounter[] inputs) { return true; }
+            @Override public boolean submit(KeyCounter[] inputs) { return submitter.test(inputs); }
+        };
+    }
+
     private static TestPattern pattern(FakeKey input, long amount) {
         return new TestPattern(input, amount);
     }
@@ -189,8 +294,14 @@ class MePassiveCraftingDispatcherTest {
     private static final class TestPattern implements IPatternDetails {
         private final FakeKey input;
         private final long amount;
+        private final List<GenericStack> outputs;
 
         private TestPattern(FakeKey input, long amount) {
+            this(input, amount, List.of());
+        }
+
+        private TestPattern(FakeKey input, long amount, List<GenericStack> outputs) {
+            this.outputs = outputs;
             this.input = input;
             this.amount = amount;
         }
@@ -207,7 +318,7 @@ class MePassiveCraftingDispatcherTest {
 
         @Override
         public List<GenericStack> getOutputs() {
-            return List.of();
+            return this.outputs;
         }
     }
 

@@ -32,8 +32,8 @@ class MeInterfaceFlowContractTest {
         assertTrue(stock.contains("layout.routeInterface(key, extracted)"));
         assertTrue(stock.contains("layout.maxAcceptedInterfaceAmount(key, stocked.amount())"));
         int flush = stock.indexOf("flushRecovery(network)");
-        int move = stock.indexOf("moveToMachine(slot, network, layout)");
-        int restock = stock.indexOf("restock(slot, grid, network)");
+        int move = stock.indexOf("moveToMachine(slot, network, layout, supplying)");
+        int restock = stock.indexOf("restock(slot, grid, network, supplying)");
         assertTrue(flush >= 0 && flush < move && move < restock, "flush, then feed the machine, then restock");
     }
 

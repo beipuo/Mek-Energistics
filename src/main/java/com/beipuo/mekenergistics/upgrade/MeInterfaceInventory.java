@@ -2,7 +2,6 @@ package com.beipuo.mekenergistics.upgrade;
 
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
 import appeng.util.ConfigInventory;
 import java.util.List;
@@ -19,7 +18,7 @@ public final class MeInterfaceInventory {
 
     public MeInterfaceInventory(Runnable onChange) {
         this.inventory = ConfigInventory.storage(MeInterfaceConfig.SLOT_COUNT)
-                .supportedType(AEKeyType.items())
+                .supportedTypes(MeInterfaceConfig.SUPPORTED_TYPES)
                 .allowOverstacking(true)
                 .changeListener(Objects.requireNonNull(onChange, "onChange"))
                 .build();

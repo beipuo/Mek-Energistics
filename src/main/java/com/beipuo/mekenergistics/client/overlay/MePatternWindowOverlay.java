@@ -1,5 +1,6 @@
 package com.beipuo.mekenergistics.client.overlay;
 
+import com.beipuo.mekenergistics.network.packet.SetPassiveStockTargetPacket;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingSettings;
 import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AmountFormat;
@@ -75,6 +76,10 @@ public final class MePatternWindowOverlay {
             MePassiveCraftingSettings.MIN_INTERVAL_TICKS, MePassiveCraftingSettings.MAX_INTERVAL_TICKS);
     private static final Component PASSIVE_MULTIPLIER_TOOLTIP = Component.translatable("gui.mekenergistics.me_patterns.passive.multiplier",
             MePassiveCraftingSettings.MAX_COPIES_PER_TICK);
+    private static final Component STOCK_LOW_TOOLTIP = Component.translatable("gui.mekenergistics.me_patterns.passive.stock_low");
+    private static final Component STOCK_HIGH_TOOLTIP = Component.translatable("gui.mekenergistics.me_patterns.passive.stock_high");
+    private static final int STOCK_ROW_Y = 112;
+    private static final int STOCK_ROW_HEIGHT = 14;
     private static final int TAB_X = 0;
     private static final int TAB_Y = 62;
     private static final int TAB_SIZE = 26;
@@ -200,7 +205,8 @@ public final class MePatternWindowOverlay {
                     new SmartMultiplicationAccess(machine::isSmartPatternMultiplicationEnabled, machine::setSmartPatternMultiplicationEnabled),
                     new PassiveCraftingAccess(machine::hasPassiveCraftingUpgrade,
                             () -> machine.getPassiveCraftingSettings().intervalTicks(),
-                            () -> machine.getPassiveCraftingSettings().multiplier(), machine::setPassiveCraftingSettings),
+                            () -> machine.getPassiveCraftingSettings().multiplier(), machine::setPassiveCraftingSettings,
+                            machine::getPassiveCraftingSettings),
                     new OutputAccess(machine::getAeOutputMode, machine::setAeOutputMode),
                     new TerminalVisibilityAccess(machine::isVisibleInTerminal, machine::setVisibleInPatternAccessTerminal));
         }
@@ -218,7 +224,8 @@ public final class MePatternWindowOverlay {
                     new SmartMultiplicationAccess(machine::isSmartPatternMultiplicationEnabled, machine::setSmartPatternMultiplicationEnabled),
                     new PassiveCraftingAccess(machine::hasPassiveCraftingUpgrade,
                             () -> machine.getPassiveCraftingSettings().intervalTicks(),
-                            () -> machine.getPassiveCraftingSettings().multiplier(), machine::setPassiveCraftingSettings),
+                            () -> machine.getPassiveCraftingSettings().multiplier(), machine::setPassiveCraftingSettings,
+                            machine::getPassiveCraftingSettings),
                     new OutputAccess(machine::getAeOutputMode, machine::setAeOutputMode),
                     new TerminalVisibilityAccess(machine::isVisibleInTerminal, machine::setVisibleInPatternAccessTerminal));
         }
@@ -305,10 +312,14 @@ public final class MePatternWindowOverlay {
     }
 
     private record PassiveCraftingAccess(Supplier<Boolean> enabled, Supplier<Integer> intervalSupplier,
-                                        Supplier<Long> multiplierSupplier, PassiveCraftingSetter setter) {
+                                        Supplier<Long> multiplierSupplier, PassiveCraftingSetter setter,
+                                        Supplier<MePassiveCraftingSettings> settings) {
         private boolean isEnabled() { return Boolean.TRUE.equals(enabled.get()); }
         private int interval() { return intervalSupplier.get(); }
         private long multiplier() { return multiplierSupplier.get(); }
+        private long stockLow() { return settings.get().stockLow(); }
+        private long stockHigh() { return settings.get().stockHigh(); }
+        private void setStockTarget(long low, long high) { settings.get().setStockTarget(low, high); }
         private void set(int intervalTicks, long value) { setter.set(intervalTicks, value); }
     }
 
@@ -355,6 +366,8 @@ public final class MePatternWindowOverlay {
         private final GuiTextField nameField;
         private final GuiTextField passiveIntervalField;
         private final GuiTextField passiveMultiplierField;
+        private final GuiTextField stockLowField;
+        private final GuiTextField stockHighField;
         private final MekanismImageButton smartMultiplicationButton;
         private final MekanismImageButton terminalVisibilityButton;
         private int currentPage;
@@ -368,6 +381,9 @@ public final class MePatternWindowOverlay {
         private long syncedPassiveMultiplier = Long.MIN_VALUE;
         private boolean passiveIntervalFocused;
         private boolean passiveMultiplierFocused;
+        private long syncedStockLow = Long.MIN_VALUE;
+        private long syncedStockHigh = Long.MIN_VALUE;
+        private boolean stockFieldFocused;
 
         private MePatternWindow(IGuiWrapper gui, int x, int y, Target target) {
             super(gui, x, y, WINDOW_WIDTH, WINDOW_HEIGHT, SelectedWindowData.UNSPECIFIED);
@@ -416,6 +432,8 @@ public final class MePatternWindowOverlay {
             this.passiveMultiplierField.setMaxLength(Long.toString(MePassiveCraftingSettings.MAX_COPIES_PER_TICK).length());
             this.passiveIntervalField.setEnterHandler(this::savePassiveCraftingSettings);
             this.passiveMultiplierField.setEnterHandler(this::savePassiveCraftingSettings);
+            this.stockLowField = addStockField(gui, 22, STOCK_LOW_TOOLTIP);
+            this.stockHighField = addStockField(gui, 98, STOCK_HIGH_TOOLTIP);
             syncPassiveCraftingFields();
             addChild(new MekanismImageButton(gui, relativeX + 8, relativeY + 96, 12, LEFT_BUTTON, (element, mouseX, mouseY) -> previousPage()));
             addChild(new AeOutputButton(gui, relativeX + 116, relativeY + 96,
@@ -425,6 +443,58 @@ public final class MePatternWindowOverlay {
             addChild(new AeOutputButton(gui, relativeX + 144, relativeY + 96,
                     Component.translatable("gui.mekenergistics.me_patterns.ae_output.fluid.short"), TransmissionType.FLUID, target));
             addChild(new MekanismImageButton(gui, relativeX + width - 20, relativeY + 96, 12, RIGHT_BUTTON, (element, mouseX, mouseY) -> nextPage()));
+        }
+
+        private GuiTextField addStockField(IGuiWrapper gui, int x, Component tooltip) {
+            GuiTextField field = addChild(new GuiTextField(gui, this, relativeX + x, relativeY + STOCK_ROW_Y, 60, NAME_FIELD_HEIGHT));
+            field.setTooltip(Tooltip.create(tooltip));
+            field.setMaxLength(12);
+            field.setInputValidator(value -> value >= '0' && value <= '9');
+            field.setEnterHandler(this::saveStockTarget);
+            return field;
+        }
+
+        /** An empty field means "not set", which is stored as 0. */
+        private static long stockValue(GuiTextField field) {
+            return field.getText().isBlank() ? 0 : parseLong(field.getText(), 0);
+        }
+
+        private boolean stockFieldsDirty() {
+            return this.passiveCraftingEnabled
+                    && (stockValue(this.stockLowField) != this.target.passiveCraftingAccess().stockLow()
+                    || stockValue(this.stockHighField) != this.target.passiveCraftingAccess().stockHigh());
+        }
+
+        private boolean saveStockTarget() {
+            if (!this.passiveCraftingEnabled) return true;
+            long low = stockValue(this.stockLowField);
+            long high = stockValue(this.stockHighField);
+            this.syncedStockLow = low;
+            this.syncedStockHigh = high;
+            this.target.passiveCraftingAccess().setStockTarget(low, high);
+            PacketDistributor.sendToServer(new SetPassiveStockTargetPacket(
+                    this.target.container().getTileEntity().getBlockPos(), low, high));
+            return true;
+        }
+
+        private void syncStockFields() {
+            setHeight(this.passiveCraftingEnabled ? WINDOW_HEIGHT + STOCK_ROW_HEIGHT : WINDOW_HEIGHT);
+            this.stockLowField.visible = this.passiveCraftingEnabled;
+            this.stockHighField.visible = this.passiveCraftingEnabled;
+            this.stockLowField.setVisible(this.passiveCraftingEnabled);
+            this.stockHighField.setVisible(this.passiveCraftingEnabled);
+            // Both fields belong together: while one is edited the other keeps its unsaved text too.
+            if (!this.passiveCraftingEnabled || this.stockLowField.isFocused() || this.stockHighField.isFocused()) {
+                return;
+            }
+            long low = this.target.passiveCraftingAccess().stockLow();
+            long high = this.target.passiveCraftingAccess().stockHigh();
+            if (low != this.syncedStockLow || high != this.syncedStockHigh) {
+                this.stockLowField.setText(low == 0 ? "" : Long.toString(low));
+                this.stockHighField.setText(high == 0 ? "" : Long.toString(high));
+                this.syncedStockLow = low;
+                this.syncedStockHigh = high;
+            }
         }
 
         private boolean savePassiveCraftingSettings() {
@@ -467,6 +537,7 @@ public final class MePatternWindowOverlay {
                     this.syncedPassiveMultiplier = multiplier;
                 }
             }
+            syncStockFields();
             this.smartMultiplicationButton.active = !this.passiveCraftingEnabled;
         }
 
@@ -481,6 +552,11 @@ public final class MePatternWindowOverlay {
             if (lostFocus && passiveFieldsDirty()) {
                 savePassiveCraftingSettings();
             }
+            boolean stockFocused = this.stockLowField.isFocused() || this.stockHighField.isFocused();
+            if (this.stockFieldFocused && !stockFocused && stockFieldsDirty()) {
+                saveStockTarget();
+            }
+            this.stockFieldFocused = stockFocused;
         }
 
         private boolean passiveFieldsDirty() {
@@ -572,6 +648,9 @@ public final class MePatternWindowOverlay {
             if (passiveFieldsDirty()) {
                 savePassiveCraftingSettings();
             }
+            if (stockFieldsDirty()) {
+                saveStockTarget();
+            }
             super.close();
         }
 
@@ -645,6 +724,10 @@ public final class MePatternWindowOverlay {
             int pageX = titleX + titleWidth + 4;
             drawScrollingString(guiGraphics, Component.literal((this.currentPage + 1) + "/" + pageCount()),
                     pageX, 6, TextAlignment.LEFT, titleTextColor(), width - pageX - 4, 0, false);
+            if (this.passiveCraftingEnabled) {
+                drawScrollingString(guiGraphics, Component.literal("→"), 84, STOCK_ROW_Y + 2, TextAlignment.CENTER,
+                        titleTextColor(), 12, 0, false);
+            }
         }
     }
 

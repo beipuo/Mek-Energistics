@@ -5,6 +5,8 @@ import appeng.api.stacks.KeyCounter;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
+import me.ramidzkh.mekae2.ae2.MekanismKey;
+import mekanism.api.Action;
 
 /** Immutable physical input layout shared by direct pushes and smart batching. */
 public record MeInputLayout(List<? extends MeInputPort> ports,
@@ -73,14 +75,34 @@ public record MeInputLayout(List<? extends MeInputPort> ports,
                 MePatternInputRouter.maxAcceptedCopies(new KeyCounter[]{counter}, interfacePorts()));
     }
 
-    /** Routes one stocked interface resource into any compatible physical input. */
-    public boolean routeInterface(AEKey key, long amount) {
-        if (key == null || amount <= 0 || isEmpty()) {
-            return false;
+    /** Whether any input inserts into the given slot or tank. */
+    public boolean fills(Object container) {
+        return container != null && (this.ports.stream().anyMatch(port -> port.fills(container))
+                || this.lanes.stream().flatMap(List::stream).anyMatch(port -> port.fills(container)));
+    }
+
+    /**
+     * Feeds one stocked interface resource into the compatible inputs and returns the amount taken.
+     * It can be less than {@link #maxAcceptedInterfaceAmount}: two empty tanks of one recipe may each
+     * accept the resource, but the second refuses it once the first holds it.
+     */
+    public long routeInterface(AEKey key, long amount) {
+        if (key == null || amount <= 0) {
+            return 0;
         }
-        KeyCounter counter = new KeyCounter();
-        counter.add(key, amount);
-        return MePatternInputRouter.route(new KeyCounter[]{counter}, interfacePorts());
+        long routed = 0;
+        for (MeInputPort port : interfacePorts()) {
+            if (routed >= amount) {
+                break;
+            }
+            if (port.supports(key)) {
+                long offered = amount - routed;
+                // Item and fluid stacks count in ints.
+                offered = key instanceof MekanismKey ? offered : Math.min(offered, Integer.MAX_VALUE);
+                routed += Math.max(0, port.insert(key, offered, Action.EXECUTE));
+            }
+        }
+        return routed;
     }
 
     private List<? extends MeInputPort> interfacePorts() {

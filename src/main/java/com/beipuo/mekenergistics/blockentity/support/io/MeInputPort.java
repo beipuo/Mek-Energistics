@@ -50,6 +50,11 @@ public interface MeInputPort {
         return combined == EMPTY_STAMP || combined == UNKNOWN_STAMP ? 1 : combined;
     }
 
+    /** Whether this port inserts into the given slot or tank. */
+    default boolean fills(Object container) {
+        return false;
+    }
+
     Object snapshot();
 
     void restore(Object snapshot);

@@ -14,6 +14,7 @@ public final class MekEnergisticsConfig {
     private static final int MAX_PATTERN_PAGES = 16;
 
     private static ModConfigSpec.IntValue patternPages;
+    private static ModConfigSpec.BooleanValue passiveCraftingUsesEnergy;
     private static ModConfigSpec.BooleanValue preferAppliedFluxNetworkFe;
     private static ModConfigSpec.BooleanValue preferNetworkEnergy;
     private static ModConfigSpec.BooleanValue smartPatternMultiplicationDefault;
@@ -59,6 +60,10 @@ public final class MekEnergisticsConfig {
                 .comment("Enable smart pattern multiplication by default for newly created machines.",
                         "A machine's saved setting always takes priority over this default.")
                 .define("smartPatternMultiplicationDefault", false);
+        passiveCraftingUsesEnergy = builder
+                .comment("Make the ME Passive Crafting upgrade pay AE power for the inputs it takes from the network,",
+                        "like an ME Interface does.")
+                .define("passiveCraftingUsesEnergy", false);
         serverSpec = builder.build();
         return serverSpec;
     }
@@ -103,5 +108,9 @@ public final class MekEnergisticsConfig {
 
     public static boolean smartPatternMultiplicationDefault() {
         return serverReady() && smartPatternMultiplicationDefault.get();
+    }
+
+    public static boolean passiveCraftingUsesEnergy() {
+        return serverReady() && passiveCraftingUsesEnergy.get();
     }
 }

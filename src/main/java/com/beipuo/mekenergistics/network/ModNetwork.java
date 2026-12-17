@@ -5,6 +5,7 @@ import com.beipuo.mekenergistics.network.packet.InterfaceConfigSyncPacket;
 import com.beipuo.mekenergistics.network.packet.RequestInterfaceConfigPacket;
 import com.beipuo.mekenergistics.network.packet.SetAeOutputModePacket;
 import com.beipuo.mekenergistics.network.packet.SetInterfaceConfigPacket;
+import com.beipuo.mekenergistics.network.packet.SetPassiveStockTargetPacket;
 import com.beipuo.mekenergistics.network.packet.SetPatternTerminalNamePacket;
 import com.beipuo.mekenergistics.network.packet.SetPassiveCraftingSettingsPacket;
 import com.beipuo.mekenergistics.network.packet.SetSmartPatternMultiplicationPacket;
@@ -26,6 +27,7 @@ public final class ModNetwork {
         registrar.playToServer(SetAeOutputModePacket.TYPE, SetAeOutputModePacket.STREAM_CODEC, SetAeOutputModePacket::handle);
         registrar.playToServer(SetPatternTerminalNamePacket.TYPE, SetPatternTerminalNamePacket.STREAM_CODEC, SetPatternTerminalNamePacket::handle);
         registrar.playToServer(SetPassiveCraftingSettingsPacket.TYPE, SetPassiveCraftingSettingsPacket.STREAM_CODEC, SetPassiveCraftingSettingsPacket::handle);
+        registrar.playToServer(SetPassiveStockTargetPacket.TYPE, SetPassiveStockTargetPacket.STREAM_CODEC, SetPassiveStockTargetPacket::handle);
         registrar.playToServer(com.beipuo.mekenergistics.network.packet.RefundPendingPatternsPacket.TYPE,
                 com.beipuo.mekenergistics.network.packet.RefundPendingPatternsPacket.STREAM_CODEC,
                 com.beipuo.mekenergistics.network.packet.RefundPendingPatternsPacket::handle);

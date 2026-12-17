@@ -1,5 +1,6 @@
 package com.beipuo.mekenergistics.upgrade;
 
+import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
@@ -7,23 +8,29 @@ import appeng.api.stacks.GenericStack;
 import appeng.util.ConfigInventory;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import me.ramidzkh.mekae2.ae2.MekanismKey;
+import me.ramidzkh.mekae2.ae2.MekanismKeyType;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Virtual nine-slot item configuration for the ME output interface upgrade. Each column holds an
- * item key and the amount that should be stocked in the matching interface inventory slot.
+ * Virtual nine-slot configuration for the ME supply interface upgrade. Each column holds an item,
+ * fluid or chemical key and the amount that should be stocked in the matching interface inventory slot.
  */
 public final class MeInterfaceConfig {
     public static final int SLOT_COUNT = 9;
     private static final String TAG_CONFIG = "MeInterfaceConfig";
 
+    static final Set<AEKeyType> SUPPORTED_TYPES =
+            Set.of(AEKeyType.items(), AEKeyType.fluids(), MekanismKeyType.TYPE);
+
     private final ConfigInventory inventory;
 
     public MeInterfaceConfig(Runnable onChange) {
         this.inventory = ConfigInventory.configStacks(SLOT_COUNT)
-                .supportedType(AEKeyType.items())
+                .supportedTypes(SUPPORTED_TYPES)
                 .allowOverstacking(true)
                 .changeListener(Objects.requireNonNull(onChange, "onChange"))
                 .build();
@@ -45,7 +52,7 @@ public final class MeInterfaceConfig {
         this.inventory.setStack(slot, normalize(stack));
     }
 
-    /** Clears non-item keys and non-positive amounts. Overstacked item amounts are kept. */
+    /** Clears unsupported keys and non-positive amounts. Overstacked item amounts are kept. */
     @Nullable
     public static GenericStack normalize(@Nullable GenericStack stack) {
         return stack == null ? null : normalize(stack.what(), stack.amount());
@@ -53,10 +60,14 @@ public final class MeInterfaceConfig {
 
     @Nullable
     public static GenericStack normalize(@Nullable AEKey key, long amount) {
-        if (!(key instanceof AEItemKey) || amount <= 0) {
+        if (!isSupported(key) || amount <= 0) {
             return null;
         }
         return new GenericStack(key, amount);
+    }
+
+    private static boolean isSupported(@Nullable AEKey key) {
+        return key instanceof AEItemKey || key instanceof AEFluidKey || key instanceof MekanismKey;
     }
 
     public List<GenericStack> toList() {
@@ -71,7 +82,7 @@ public final class MeInterfaceConfig {
     public boolean hasConfiguredSlots() {
         for (int i = 0; i < this.inventory.size(); i++) {
             GenericStack stack = this.inventory.getStack(i);
-            if (stack != null && stack.what() != null && stack.amount() > 0 && stack.what() instanceof AEItemKey) {
+            if (normalize(stack) != null) {
                 return true;
             }
         }

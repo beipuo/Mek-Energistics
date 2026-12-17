@@ -4,7 +4,6 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IStorageService;
-import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.storage.MEStorage;
@@ -59,54 +58,68 @@ final class MeInterfaceStock {
     /**
      * Retries buffered leftovers, moves the stocked row into the machine inputs, then refills that
      * row to its configured targets. Server side only.
+     *
+     * @param supplying false while the machine is switched off by redstone: nothing new is taken or
+     *                  fed, but stock that is no longer configured still returns to the network
      */
-    boolean process(@Nullable IGrid grid, MeInputLayout layout) {
+    boolean process(@Nullable IGrid grid, MeInputLayout layout, boolean supplying) {
         MEStorage network = networkStorage(grid);
         boolean changed = network != null && flushRecovery(network);
         if (!layout.isEmpty()) {
             for (int slot = 0; slot < this.inventory.size(); slot++) {
-                changed |= moveToMachine(slot, network, layout);
+                changed |= moveToMachine(slot, network, layout, supplying);
             }
         }
         if (network != null) {
             for (int slot = 0; slot < this.config.size(); slot++) {
-                changed |= restock(slot, grid, network);
+                changed |= restock(slot, grid, network, supplying);
             }
         }
         return changed;
     }
 
-    private boolean moveToMachine(int slot, @Nullable MEStorage network, MeInputLayout layout) {
+    private boolean moveToMachine(int slot, @Nullable MEStorage network, MeInputLayout layout,
+            boolean supplying) {
         GenericStack stocked = this.inventory.getStack(slot);
-        if (stocked == null || !(stocked.what() instanceof AEItemKey key) || stocked.amount() <= 0) {
+        if (stocked == null || stocked.amount() <= 0) {
             return false;
         }
+        AEKey key = stocked.what();
         GenericStack configured = this.config.getStack(slot);
         if (configured == null || !configured.what().equals(key)) {
             return returnStock(slot, stocked, network);
+        }
+        if (!supplying) {
+            return false;
         }
         long accepted = layout.maxAcceptedInterfaceAmount(key, stocked.amount());
         long extracted = accepted <= 0 ? 0 : this.inventory.extract(slot, key, accepted, Actionable.MODULATE);
         if (extracted <= 0) {
             return false;
         }
-        if (!layout.routeInterface(key, extracted)) {
-            long restored = this.inventory.insert(slot, key, extracted, Actionable.MODULATE);
-            returnToNetwork(key, extracted - restored, network);
+        long routed = layout.routeInterface(key, extracted);
+        long refused = extracted - routed;
+        if (refused > 0) {
+            long restored = this.inventory.insert(slot, key, refused, Actionable.MODULATE);
+            returnToNetwork(key, refused - restored, network);
         }
-        return true;
+        return routed > 0;
     }
 
-    private boolean restock(int slot, IGrid grid, MEStorage network) {
+    private boolean restock(int slot, IGrid grid, MEStorage network, boolean supplying) {
         GenericStack configured = this.config.getStack(slot);
         GenericStack stocked = this.inventory.getStack(slot);
-        if (configured == null || !(configured.what() instanceof AEItemKey key) || configured.amount() <= 0) {
+        if (configured == null || configured.amount() <= 0) {
             return stocked != null && returnStock(slot, stocked, network);
         }
+        AEKey key = configured.what();
         boolean changed = false;
         if (stocked != null && !stocked.what().equals(key)) {
             changed = returnStock(slot, stocked, network);
             stocked = null;
+        }
+        if (!supplying) {
+            return changed;
         }
         long missing = Math.max(0, configured.amount() - (stocked == null ? 0 : stocked.amount()));
         long capacity = this.inventory.insert(slot, key, missing, Actionable.SIMULATE);

@@ -6,6 +6,7 @@ import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IManagedGridNode;
+import appeng.api.networking.energy.IEnergySource;
 import appeng.api.networking.security.IActionSource;
 import appeng.api.networking.storage.IStorageService;
 import appeng.api.networking.ticking.IGridTickable;
@@ -14,6 +15,7 @@ import appeng.api.networking.ticking.TickingRequest;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.GenericStack;
 import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 import appeng.api.storage.StorageHelper;
@@ -41,10 +43,16 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
+import me.ramidzkh.mekae2.ae2.MekanismKey;
+import mekanism.api.chemical.ChemicalStack;
+import mekanism.api.chemical.IChemicalTank;
 import mekanism.api.energy.IEnergyContainer;
+import mekanism.api.fluid.IExtendedFluidTank;
+import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
 import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.common.inventory.slot.InputInventorySlot;
+import mekanism.common.inventory.slot.chemical.ChemicalInventorySlot;
 import mekanism.common.tile.base.TileEntityMekanism;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.BlockPos;
@@ -413,7 +421,11 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
     public final boolean hasPatternOutputBacklog(
             AeOutputMode mode) {
-        for (MeOutputPort output : patternOutputPorts()) {
+        return hasOutputBacklog(mode, patternOutputPorts());
+    }
+
+    private static boolean hasOutputBacklog(AeOutputMode mode, List<? extends MeOutputPort> outputs) {
+        for (MeOutputPort output : outputs) {
             // Amount first: reading the key of a filled output allocates.
             AEKey key = output.amount() > 0 ? output.key() : null;
             if (key != null && outputModeAllows(mode, key)) {
@@ -691,7 +703,22 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     public final boolean hasInterfaceWork() {
         return isInterfaceMode() && (!this.interfaceStock.isEmpty()
                 || this.interfaceStock.config().hasConfiguredSlots()
-                || hasPatternOutputBacklog(AeOutputMode.ALL));
+                || hasOutputBacklog(AeOutputMode.ALL, interfaceOutputPorts()));
+    }
+
+    /**
+     * Outputs the interface returns to ME. An infuser lists its chemical tank as an output too, for
+     * converting items to chemicals; while that tank is fed, emptying it would undo the supply.
+     */
+    private List<? extends MeOutputPort> interfaceOutputPorts() {
+        MeInputLayout layout = patternInputLayout();
+        List<? extends MeOutputPort> outputs = patternOutputPorts();
+        for (MeOutputPort output : outputs) {
+            if (layout.fills(output.container())) {
+                return outputs.stream().filter(port -> !layout.fills(port.container())).toList();
+            }
+        }
+        return outputs;
     }
 
     /** Runs one interface-mode tick, then returns machine outputs to ME. */
@@ -699,13 +726,19 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         if (!isInterfaceMode()) {
             return false;
         }
-        boolean changed = this.interfaceStock.process(getGrid(), patternInputLayout());
-        changed |= drainPatternOutputs(AeOutputMode.ALL);
+        boolean changed = this.interfaceStock.process(getGrid(), patternInputLayout(),
+                isEnabledByRedstone());
+        changed |= drainOutputPorts(AeOutputMode.ALL, interfaceOutputPorts());
         return changed;
     }
 
     public final void setPassiveCraftingSettings(int intervalTicks, long multiplier) {
         passiveCraftingSettings.set(intervalTicks, multiplier);
+        this.owner.saveChanges();
+    }
+
+    public final void setPassiveStockTarget(long low, long high) {
+        this.passiveCraftingSettings.setStockTarget(low, high);
         this.owner.saveChanges();
     }
 
@@ -716,7 +749,8 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         if (this.smartPatternMultiplication.isEnabled()) {
             setSmartPatternMultiplicationEnabled(false);
         }
-        if (!passiveCraftingSettings.tick() || this.ownerTile.getLevel() == null
+        // A machine switched off by its redstone setting must not keep pulling inputs.
+        if (!isEnabledByRedstone() || !passiveCraftingSettings.tick() || this.ownerTile.getLevel() == null
                 || this.ownerTile.getLevel().isClientSide || isPatternBusy()) {
             return false;
         }
@@ -725,14 +759,90 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         if (storage == null) {
             return false;
         }
+        if (MekEnergisticsConfig.passiveCraftingUsesEnergy()) {
+            storage = new MePoweredStorage(storage, grid.getEnergyService());
+        }
         boolean changed = MePassiveCraftingDispatcher.submitAvailable(
                 this.patterns, passiveCraftingSettings.multiplier(), this.ownerTile.getLevel(), storage,
-                this.actionSource, this::routeDataPatternInputs, this.passiveCraftingSettings);
+                this.actionSource, passiveMachine(grid.getEnergyService()), this.passiveCraftingSettings);
         // A run that only moved leftovers into the recovery buffer must be saved as well.
         if (changed || this.passiveCraftingSettings.hasRecoverableRemainders()) {
             this.owner.saveChanges();
         }
         return changed;
+    }
+
+    /**
+     * The redstone setting alone. {@code canFunction()} is also false between two pulses, while the
+     * machine still works off earlier ones, and for machines that currently lack sunlight.
+     */
+    private boolean isEnabledByRedstone() {
+        return switch (this.ownerTile.getControlType()) {
+            case HIGH -> this.ownerTile.isPowered();
+            case LOW -> !this.ownerTile.isPowered();
+            case DISABLED, PULSE -> true;
+        };
+    }
+
+    private MePassiveCraftingDispatcher.Machine passiveMachine(IEnergySource energy) {
+        MeInputLayout layout = patternInputLayout();
+        return new MePassiveCraftingDispatcher.Machine() {
+            @Override
+            public long capacity(KeyCounter[] oneCraftInputs) {
+                return layout.maxAcceptedCopies(oneCraftInputs);
+            }
+
+            @Override
+            public KeyCounter contents() {
+                return machineContents();
+            }
+
+            @Override
+            public GenericStack conversion(AEKey item) {
+                ChemicalStack chemical = item instanceof AEItemKey key && ownerTile.canHandleChemicals()
+                        ? ChemicalInventorySlot.getPotentialConversion(ownerTile.getLevel(), key.toStack(1))
+                        : ChemicalStack.EMPTY;
+                return chemical.isEmpty() ? null : new GenericStack(MekanismKey.of(chemical), chemical.getAmount());
+            }
+
+            @Override
+            public boolean canPay(KeyCounter[] inputs) {
+                return !MekEnergisticsConfig.passiveCraftingUsesEnergy() || MePoweredStorage.canPay(energy, inputs);
+            }
+
+            @Override
+            public boolean submit(KeyCounter[] inputs) {
+                return routeDataPatternInputs(inputs);
+            }
+        };
+    }
+
+    /** Everything in the machine's own slots and tanks: inputs being processed and finished outputs. */
+    private KeyCounter machineContents() {
+        KeyCounter contents = new KeyCounter();
+        if (this.ownerTile.hasInventory()) {
+            for (IInventorySlot slot : MePatternSlotTransfer.machineSlots(this.ownerTile,
+                    this.ownerTile.getInventorySlots(null))) {
+                if (!slot.isEmpty()) {
+                    contents.add(AEItemKey.of(slot.getStack()), slot.getCount());
+                }
+            }
+        }
+        if (this.ownerTile.canHandleChemicals()) {
+            for (IChemicalTank tank : this.ownerTile.getChemicalTanks(null)) {
+                if (!tank.isEmpty()) {
+                    contents.add(MekanismKey.of(tank.getStack()), tank.getStored());
+                }
+            }
+        }
+        if (this.ownerTile.canHandleFluid()) {
+            for (IExtendedFluidTank tank : this.ownerTile.getFluidTanks(null)) {
+                if (!tank.isEmpty()) {
+                    contents.add(AEFluidKey.of(tank.getFluid()), tank.getFluidAmount());
+                }
+            }
+        }
+        return contents;
     }
 
     private boolean hasSingleCraftCapacity(KeyCounter[] oneCraftInputs) {

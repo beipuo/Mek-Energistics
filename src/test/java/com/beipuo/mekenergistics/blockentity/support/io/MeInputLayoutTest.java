@@ -103,7 +103,7 @@ class MeInputLayoutTest {
         MeInputLayout layout = MeInputLayout.lanes(List.of(List.of(first), List.of(second)));
 
         assertEquals(6, layout.maxAcceptedInterfaceAmount(IRON, 6));
-        assertTrue(layout.routeInterface(IRON, 6));
+        assertEquals(6, layout.routeInterface(IRON, 6));
         assertEquals(0, first.amount());
         assertEquals(6, second.amount());
     }

@@ -1,5 +1,6 @@
 package com.beipuo.mekenergistics.client.overlay;
 
+import appeng.api.behaviors.ContainerItemStrategies;
 import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AmountFormat;
@@ -289,6 +290,18 @@ public final class MeInterfaceWindowOverlay {
             return true;
         }
 
+        /** Marks the fluid or chemical inside the carried container; clears the slot otherwise. */
+        private boolean markContentsOrClear(int slot) {
+            ItemStack carried = Minecraft.getInstance().player == null ? ItemStack.EMPTY
+                    : Minecraft.getInstance().player.containerMenu.getCarried();
+            GenericStack contained = carried.isEmpty() ? null : ContainerItemStrategies.getContainedStack(carried);
+            if (contained == null) {
+                return clearSlot(slot);
+            }
+            setSlot(slot, MeInterfaceConfig.normalize(contained.what(), contained.what().getAmountPerUnit()));
+            return true;
+        }
+
         private boolean clearSlot(int slot) {
             setSlot(slot, null);
             return true;
@@ -347,12 +360,14 @@ public final class MeInterfaceWindowOverlay {
                 return startEditing(amountSlot);
             }
             if (configSlot >= 0) {
+                // The open amount belongs to the old contents of the slot.
+                cancelEditing();
                 if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
                     markSlot(configSlot);
                     return true;
                 }
                 if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-                    return clearSlot(configSlot);
+                    return markContentsOrClear(configSlot);
                 }
             }
             if (this.editingSlot >= 0 && button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
@@ -398,6 +413,12 @@ public final class MeInterfaceWindowOverlay {
             if (amountButtonAt(mouseX, mouseY) >= 0) {
                 guiGraphics.renderTooltip(font(), INTERFACE_AMOUNT_TOOLTIP, mouseX - getGuiLeft(), mouseY - getGuiTop());
             }
+            GenericStack hovered = hoveredStack(mouseX, mouseY);
+            if (hovered != null) {
+                guiGraphics.renderComponentTooltip(font(), List.of(hovered.what().getDisplayName(),
+                        Component.literal(hovered.what().formatAmount(hovered.amount(), AmountFormat.FULL))),
+                        mouseX - getGuiLeft(), mouseY - getGuiTop());
+            }
             drawScrollingString(guiGraphics, INTERFACE_SLOT_HINT, 8, 110, TextAlignment.LEFT,
                     titleTextColor(), width - 16, 0, false);
         }
@@ -415,6 +436,16 @@ public final class MeInterfaceWindowOverlay {
                 StackSizeRenderer.renderSizeLabel(guiGraphics, minecraft.font,
                         slotX + 1, slotY + 1, amountText, false);
             }
+        }
+
+        @Nullable
+        private GenericStack hoveredStack(int mouseX, int mouseY) {
+            int configSlot = configSlotAt(mouseX, mouseY);
+            if (configSlot >= 0) {
+                return this.config.get(configSlot);
+            }
+            int inventorySlot = columnAt(mouseX, mouseY, INVENTORY_ROW_Y, 18);
+            return inventorySlot >= 0 ? this.inventory.get(inventorySlot) : null;
         }
 
         private int configSlotAt(double mouseX, double mouseY) {
