@@ -467,8 +467,8 @@ public final class MePatternWindowOverlay {
             this.passiveMultiplierField.setEnterHandler(this::savePassiveCraftingSettings);
             this.stockLowField = addAmountField(gui, 22, STOCK_ROW_Y, 60, STOCK_LOW_TOOLTIP, this::saveStockTarget);
             this.stockHighField = addAmountField(gui, 98, STOCK_ROW_Y, 60, STOCK_HIGH_TOOLTIP, this::saveStockTarget);
-            this.reserveField = addAmountField(gui, 34, RESERVE_ROW_Y, 48, RESERVE_TOOLTIP, () -> saveReserve(currentOrder()));
-            this.orderButton = addChild(new OrderButton(gui, relativeX + 98, relativeY + RESERVE_ROW_Y, target,
+            this.reserveField = addAmountField(gui, 50, RESERVE_ROW_Y, 42, RESERVE_TOOLTIP, () -> saveReserve(currentOrder()));
+            this.orderButton = addChild(new OrderButton(gui, relativeX + 96, relativeY + RESERVE_ROW_Y, target,
                     () -> saveReserve(currentOrder().next())));
             requestStatus();
             syncPassiveCraftingFields();
@@ -820,7 +820,7 @@ public final class MePatternWindowOverlay {
                     pageX, 6, TextAlignment.LEFT, titleTextColor(), width - pageX - 4, 0, false);
             if (this.passiveCraftingEnabled) {
                 drawScrollingString(guiGraphics, RESERVE_LABEL, 8, RESERVE_ROW_Y + 2, TextAlignment.LEFT,
-                        titleTextColor(), 24, 0, false);
+                        titleTextColor(), 42, 0, false);
                 drawScrollingString(guiGraphics, Component.literal("→"), 84, STOCK_ROW_Y + 2, TextAlignment.CENTER,
                         titleTextColor(), 12, 0, false);
             }
@@ -831,7 +831,7 @@ public final class MePatternWindowOverlay {
         private final Target target;
 
         private OrderButton(IGuiWrapper gui, int x, int y, Target target, Runnable onPress) {
-            super(gui, x, y, 60, NAME_FIELD_HEIGHT, Component.empty(), (element, mouseX, mouseY) -> {
+            super(gui, x, y, 74, NAME_FIELD_HEIGHT, Component.empty(), (element, mouseX, mouseY) -> {
                 onPress.run();
                 return true;
             });

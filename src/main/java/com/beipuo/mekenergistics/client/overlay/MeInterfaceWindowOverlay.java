@@ -67,7 +67,7 @@ public final class MeInterfaceWindowOverlay {
     private static final int INNER_X_OFFSET = 3;
     private static final int INNER_Y_OFFSET = 4;
     private static final int WINDOW_WIDTH = 178;
-    private static final int WINDOW_HEIGHT = 118;
+    private static final int WINDOW_HEIGHT = 125;
     private static final int SLOT_COLUMNS = MekEnergisticsConfig.PATTERN_SLOT_COLUMNS;
     private static final int CONFIG_SLOTS = MeInterfaceConfig.SLOT_COUNT;
     private static final int NAME_FIELD_HEIGHT = 12;
@@ -76,7 +76,7 @@ public final class MeInterfaceWindowOverlay {
     private static final int INVENTORY_ROW_Y = CONFIG_ROW_Y + 18;
     private static final int AMOUNT_FIELD_Y = 96;
     private static final int STATUS_Y = 78;
-    private static final int AUTO_BUTTON_WIDTH = 48;
+    private static final int AUTO_BUTTON_WIDTH = 80;
     private static final ResourceLocation HOLDER_RIGHT = MekanismUtils.getResource(ResourceType.GUI, "holder_right.png");
     private static final ResourceLocation BUTTON = MekanismUtils.getResource(ResourceType.GUI, "button.png");
     private static final ResourceLocation LEFT_BUTTON = MekanismUtils.getResource(ResourceType.GUI_BUTTON, "left.png");
@@ -240,31 +240,27 @@ public final class MeInterfaceWindowOverlay {
                 this.config.add(null);
                 this.inventory.add(null);
             }
-            this.amountField = addChild(new GuiTextField(gui, this, relativeX + 60,
-                    relativeY + AMOUNT_FIELD_Y, 60, NAME_FIELD_HEIGHT));
+            this.amountField = addChild(new GuiTextField(gui, this, relativeX + 92,
+                    relativeY + AMOUNT_FIELD_Y, 78, NAME_FIELD_HEIGHT));
             this.amountField.setMaxLength(12);
             this.amountField.setInputValidator(value -> value >= '0' && value <= '9');
             this.amountField.setEnterHandler(this::commitAmount);
-            this.amountField.setVisible(false);
+            showAmountField(false);
             addChild(new MekanismButton(gui, relativeX + 8, relativeY + AMOUNT_FIELD_Y - 1, AUTO_BUTTON_WIDTH, 14,
-                    Component.translatable("gui.mekenergistics.me_interface.auto_crafting"),
-                    (element, mouseX, mouseY) -> toggleAutoCrafting()) {
+                    Component.empty(), (element, mouseX, mouseY) -> toggleAutoCrafting()) {
+                private String key() {
+                    return "gui.mekenergistics.me_interface.auto_crafting." + (MeInterfaceWindow.this.autoCrafting ? "on" : "off");
+                }
+
+                @Override
+                public Component getMessage() {
+                    return Component.translatable(key());
+                }
+
                 @Override
                 public void updateTooltip(int mouseX, int mouseY) {
-                    setTooltip(Tooltip.create(Component.translatable(MeInterfaceWindow.this.autoCrafting
-                            ? "gui.mekenergistics.me_interface.auto_crafting.on"
-                            : "gui.mekenergistics.me_interface.auto_crafting.off")));
+                    setTooltip(Tooltip.create(Component.translatable(key() + ".tooltip")));
                     super.updateTooltip(mouseX, mouseY);
-                }
-
-                @Override
-                protected int getButtonTextColor(int mouseX, int mouseY) {
-                    return MeInterfaceWindow.this.autoCrafting ? 0x159515 : 0x555555;
-                }
-
-                @Override
-                protected boolean displayButtonTextShadow() {
-                    return false;
                 }
             });
             requestState();
@@ -281,6 +277,12 @@ public final class MeInterfaceWindowOverlay {
                 this.config.add(i < configuredStacks.size() ? configuredStacks.get(i) : null);
                 this.inventory.add(i < inventoryStacks.size() ? inventoryStacks.get(i) : null);
             }
+        }
+
+        /** Mekanism draws the field's frame by {@code visible}, the text by the inner widget's own flag. */
+        private void showAmountField(boolean visible) {
+            this.amountField.visible = visible;
+            this.amountField.setVisible(visible);
         }
 
         private boolean toggleAutoCrafting() {
@@ -351,14 +353,14 @@ public final class MeInterfaceWindowOverlay {
             }
             this.editingSlot = slot;
             this.amountField.setText(Long.toString(current.amount()));
-            this.amountField.setVisible(true);
+            showAmountField(true);
             setFocused(this.amountField);
             return true;
         }
 
         private boolean cancelEditing() {
             this.editingSlot = -1;
-            this.amountField.setVisible(false);
+            showAmountField(false);
             if (getFocused() == this.amountField) {
                 setFocused(null);
             }
@@ -458,7 +460,7 @@ public final class MeInterfaceWindowOverlay {
                         Component.literal(hovered.what().formatAmount(hovered.amount(), AmountFormat.FULL))),
                         mouseX - getGuiLeft(), mouseY - getGuiTop());
             }
-            drawScrollingString(guiGraphics, INTERFACE_SLOT_HINT, 8, 110, TextAlignment.LEFT,
+            drawScrollingString(guiGraphics, INTERFACE_SLOT_HINT, 8, 112, TextAlignment.LEFT,
                     titleTextColor(), width - 16, 0, false);
         }
 

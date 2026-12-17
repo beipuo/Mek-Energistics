@@ -15,7 +15,7 @@ public record MeAutomationStatus(Kind kind, @Nullable AEKey key, long amount) {
         REDSTONE(ChatFormatting.DARK_GRAY),
         NO_PATTERNS(ChatFormatting.DARK_GRAY),
         STOCKED(ChatFormatting.DARK_GREEN),
-        RESERVED(ChatFormatting.GOLD),
+        RESERVED(ChatFormatting.DARK_AQUA),
         MISSING(ChatFormatting.DARK_RED),
         NO_POWER(ChatFormatting.DARK_RED),
         MACHINE_FULL(ChatFormatting.DARK_AQUA),

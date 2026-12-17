@@ -100,7 +100,10 @@ final class MeInterfaceCrafting implements ICraftingRequester {
         }
         order.calculation = service.beginCraftingCalculation(level, () -> this.source, key, amount,
                 CalculationStrategy.CRAFT_LESS);
-        order.state = State.ORDERING;
+        if (order.state != State.FAILED) {
+            // A retry still counts as failed until it succeeds, or the status would flicker.
+            order.state = State.ORDERING;
+        }
     }
 
     private void submit(Order order, ICraftingService service, long now) {
