@@ -275,6 +275,19 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
                 ? retainedProviderData.getInt("priority") : fallback;
     }
 
+    boolean hasPendingInputs() {
+        return provider != null && !((PatternProviderWorkAccessor) provider).mekenergistics$pendingInputs().isEmpty();
+    }
+
+    void returnPendingInputs(LegacyPatternRefunds refunds) {
+        if (!hasPendingInputs()) return;
+        var accessor = (PatternProviderWorkAccessor) provider;
+        var pending = accessor.mekenergistics$pendingInputs();
+        for (var stack : pending) refunds.enqueue(stack.what(), stack.amount());
+        pending.clear();
+        accessor.mekenergistics$setSendDirection(null);
+    }
+
     boolean hasProviderWork() {
         if (provider != null) return ((PatternProviderWorkAccessor) provider).mekenergistics$hasWork();
         return retainedProviderData != null && (!retainedProviderData.getList("sendList", Tag.TAG_COMPOUND).isEmpty()

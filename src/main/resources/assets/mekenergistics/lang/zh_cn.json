@@ -1,4 +1,8 @@
 {
+  "gui.mekenergistics.me_patterns.cached": "已缓存",
+  "gui.mekenergistics.me_patterns.return": "退料",
+  "gui.mekenergistics.me_patterns.return.tooltip": "请先结束订单。将尚未投入机器的缓存原料退回 ME 网络，空间不足时自动重试。",
+
   "itemGroup.mekenergistics": "Mek Energistics",
   "gui.mekenergistics.me_patterns.title": "样板",
   "gui.mekenergistics.me_patterns.button": "样板",

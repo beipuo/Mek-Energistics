@@ -114,7 +114,25 @@ public final class MePatternWindowOverlay {
                 if (window instanceof MePatternWindow patternWindow
                         && patternWindow.target.container().getTileEntity().getBlockPos().equals(packet.pos())) {
                     patternWindow.status = packet.status().orElse(null);
+                    patternWindow.cachedSlots = java.util.BitSet.valueOf(packet.cachedSlots());
+                    patternWindow.returnButton.active = packet.canReturn();
                 }
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void patternTooltip(net.neoforged.neoforge.event.entity.player.ItemTooltipEvent event) {
+        if (!(Minecraft.getInstance().screen instanceof GuiMekanism<?> gui)
+                || !(gui.getSlotUnderMouse() instanceof VirtualInventoryContainerSlot hovered)
+                || !ItemStack.isSameItemSameComponents(hovered.getItem(), event.getItemStack())) return;
+        for (GuiWindow window : gui.getWindows()) {
+            if (!(window instanceof MePatternWindow patterns)) continue;
+            int index = patterns.target.patternSlots().indexOf(hovered.getInventorySlot());
+            if (index >= 0 && patterns.cachedSlots.get(index)) {
+                event.getToolTip().add(Component.translatable("gui.mekenergistics.me_patterns.cached")
+                        .withStyle(net.minecraft.ChatFormatting.GREEN));
+                return;
             }
         }
     }
@@ -359,6 +377,8 @@ public final class MePatternWindowOverlay {
         @Nullable
         private Component status;
         private int statusTicks;
+        private java.util.BitSet cachedSlots = new java.util.BitSet();
+        private final MekanismButton returnButton;
         private long syncedReserve = Long.MIN_VALUE;
         private boolean reserveFocused;
         private final MekanismImageButton terminalVisibilityButton;
@@ -418,6 +438,14 @@ public final class MePatternWindowOverlay {
             this.reserveField = addAmountField(gui, 50, RESERVE_ROW_Y, 42, RESERVE_TOOLTIP, () -> saveReserve(currentOrder()));
             this.orderButton = addChild(new OrderButton(gui, relativeX + 96, relativeY + RESERVE_ROW_Y, target,
                     () -> saveReserve(currentOrder().next())));
+            this.returnButton = addChild(new MekanismButton(gui, relativeX + 68, relativeY + 96, 46, 12,
+                    Component.translatable("gui.mekenergistics.me_patterns.return"), (element, mouseX, mouseY) -> {
+                        PacketDistributor.sendToServer(new RequestAutomationStatusPacket(
+                                target.container().getTileEntity().getBlockPos(), true));
+                        return true;
+                    }));
+            this.returnButton.active = false;
+            this.returnButton.setTooltip(Tooltip.create(Component.translatable("gui.mekenergistics.me_patterns.return.tooltip")));
             requestStatus();
             syncPassiveCraftingFields();
             addChild(new MekanismImageButton(gui, relativeX + 8, relativeY + 96, 12, LEFT_BUTTON, (element, mouseX, mouseY) -> previousPage()));
@@ -471,7 +499,7 @@ public final class MePatternWindowOverlay {
 
         private void requestStatus() {
             PacketDistributor.sendToServer(new RequestAutomationStatusPacket(
-                    this.target.container().getTileEntity().getBlockPos()));
+                    this.target.container().getTileEntity().getBlockPos(), false));
         }
 
         @Override

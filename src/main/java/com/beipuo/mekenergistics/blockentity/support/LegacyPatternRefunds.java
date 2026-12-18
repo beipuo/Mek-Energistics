@@ -11,7 +11,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
-/** Refunds ingredients held in saves from versions that queued crafting inputs. */
+/** Persistent return queue shared by manual refunds and ingredients recovered from old saves. */
 final class LegacyPatternRefunds {
     private static final String TAG_PENDING = "SmartPatternMultiplicationPending";
     private static final String TAG_REFUNDS = "SmartPatternRefunds";
@@ -19,6 +19,10 @@ final class LegacyPatternRefunds {
     private final List<RefundBalance> refunds = new ArrayList<>();
     private final List<CompoundTag> quarantined = new ArrayList<>();
     private record RefundBalance(AEKey key, BigInteger amount) {}
+
+    void enqueue(AEKey key, long amount) {
+        refunds.add(new RefundBalance(key, BigInteger.valueOf(amount)));
+    }
 
     boolean hasPending() { return !this.refunds.isEmpty(); }
     boolean hasSavedData() { return hasPending() || !this.quarantined.isEmpty(); }

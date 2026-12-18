@@ -1,5 +1,41 @@
 # Changelog
 
+## 4.0.0-beta1
+
+### English
+
+**Minecraft 1.21.1 · NeoForge · Update both client and server.**
+
+#### Keep fast machines supplied
+
+The ME Pattern Provider Upgrade can now hold ingredients that won't fit in the machine yet. When a crafting CPU sends a large batch, the upgrade feeds the machine in whole crafts as space opens up. This helps fast factories keep working between deliveries. The CPU still determines how much it sends.
+
+- Each machine buffers one pattern and ingredient combination at a time. Items, fluids and chemicals each have a separate limit of 2,147,483,647 units per machine.
+- Once the expected products reach ME storage, the upgrade remembers which inputs worked for that pattern slot. Hover over the pattern to see **Cached**. This means the input assignment is saved, even if the buffer is empty.
+
+#### Return leftover ingredients
+
+Finish or cancel the crafting job first, then open the pattern window and click **Return**. Buffered ingredients and pending deliveries go back into ME storage. If storage is full, the upgrade retries automatically. Ingredients already in the machine stay there. **Return** does not cancel a job.
+
+**Upgrading from 3.x or earlier?** Back up your world and empty standalone ME machines and ME factories in your old version before updating. These blocks and the ME Factory Installer were removed in 4.0. Use ME upgrades in Mekanism machines instead.
+
+### 中文
+
+**Minecraft 1.21.1 · NeoForge · 请同步更新客户端和服务端。**
+
+#### 让高速机器少等料
+
+合成 CPU 一次发来的原料太多，机器装不下时，ME 样板供应升级现在可以先把原料存起来。输入槽一有空间，升级就会按完整加工份数自动补料，减少高速工厂在两次投料之间的空转。每次发送多少原料仍由合成 CPU 决定。
+
+- 每台机器一次暂存一种样板的同一组原料。物品、流体和化学品分别计量，每类上限为 2,147,483,647。
+- 预期产物送回 ME 网络后，升级会记住该样板槽位的投料方式。鼠标悬停在样板上看到 **已缓存**，表示投料方式已记录，即使原料缓存为空也会显示。
+
+#### 退回剩余原料
+
+先完成或取消合成订单，再打开样板窗口，点击 **退料**。缓存中和等待发送的原料会退回 ME 网络。网络空间不足时，升级会自动重试。已经进入机器的原料会留在机器内。**退料不会取消订单。**
+
+**从 3.x 或更早版本升级？** 请先备份存档，在旧版本中取出独立 ME 机器和 ME 工厂内的物品、样板、升级及储罐内容。4.0 已移除这些方块和 ME 工厂安装器，请改用安装了 ME 升级的通用机械机器。
+
 ## 4.0.0-alpha1
 
 ### English

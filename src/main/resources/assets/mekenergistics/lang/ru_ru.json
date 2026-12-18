@@ -1,4 +1,8 @@
 {
+  "gui.mekenergistics.me_patterns.cached": "В кэше",
+  "gui.mekenergistics.me_patterns.return": "Вернуть",
+  "gui.mekenergistics.me_patterns.return.tooltip": "Сначала завершите заказ. Вернуть сырьё из буфера в МЭ-сеть. При нехватке места попытка повторится автоматически.",
+
   "itemGroup.mekenergistics": "Mek Energistics",
   "gui.mekenergistics.me_patterns.title": "Шаблоны",
   "gui.mekenergistics.me_patterns.button": "Шаблоны",

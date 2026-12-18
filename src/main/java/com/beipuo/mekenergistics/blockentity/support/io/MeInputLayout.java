@@ -81,11 +81,12 @@ public record MeInputLayout(List<? extends MeInputPort> ports,
     }
 
     public boolean supportsReusablePlan() {
-        return this.lanes.isEmpty() && !this.ports.isEmpty() && this.supplied.get().isEmpty();
+        return !isEmpty();
     }
 
     public MePatternInputRouter.Plan plan(KeyCounter[] inputs) {
-        return supportsReusablePlan() ? MePatternInputRouter.plan(inputs, this.ports) : null;
+        return lanes.isEmpty() ? MePatternInputRouter.plan(inputs, portsFor(inputs))
+                : MePatternInputRouter.lanePlan(inputs, lanesFor(inputs));
     }
 
     public long maxAcceptedCopies(KeyCounter[] oneCraftInputs) {
@@ -263,6 +264,25 @@ public record MeInputLayout(List<? extends MeInputPort> ports,
             }
         }
         return supplied;
+    }
+
+    public boolean allowsKey(AEKey key) {
+        return allPorts().stream().anyMatch(port -> port.allows(key));
+    }
+
+    public boolean acceptsTypes(KeyCounter[] inputs) {
+        if (!lanes.isEmpty()) {
+            if (inputs.length != lanes.size()) return inputs.length < lanes.size() && hasLanesFor(inputs);
+            for (int i = 0; i < inputs.length; i++) {
+                if (!allowsFirstKey(lanes.get(i), inputs[i])) return false;
+            }
+            return true;
+        }
+        var candidates = allPorts();
+        for (var input : inputs) {
+            if (candidates.stream().noneMatch(port -> port.allows(input.getFirstKey()))) return false;
+        }
+        return true;
     }
 
     public boolean containsAny(Set<AEKey> keys) {

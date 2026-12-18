@@ -12,13 +12,15 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Status line of one machine, sent to a player who has its pattern window open. */
-public record AutomationStatusPacket(BlockPos pos, Optional<Component> status) implements CustomPacketPayload {
+public record AutomationStatusPacket(BlockPos pos, Optional<Component> status, byte[] cachedSlots, boolean canReturn) implements CustomPacketPayload {
     public static final Type<AutomationStatusPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(MekEnergistics.MODID, "automation_status"));
     public static final StreamCodec<RegistryFriendlyByteBuf, AutomationStatusPacket> STREAM_CODEC =
             StreamCodec.composite(
                     BlockPos.STREAM_CODEC, AutomationStatusPacket::pos,
                     ComponentSerialization.TRUSTED_OPTIONAL_STREAM_CODEC, AutomationStatusPacket::status,
+                    net.minecraft.network.codec.ByteBufCodecs.BYTE_ARRAY, AutomationStatusPacket::cachedSlots,
+                    net.minecraft.network.codec.ByteBufCodecs.BOOL, AutomationStatusPacket::canReturn,
                     AutomationStatusPacket::new);
 
     @Override

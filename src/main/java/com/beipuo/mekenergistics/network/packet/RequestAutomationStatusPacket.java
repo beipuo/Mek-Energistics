@@ -13,13 +13,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/** Asks for the status line of the pattern window. */
-public record RequestAutomationStatusPacket(BlockPos pos) implements CustomPacketPayload {
+/** Refreshes the pattern window, optionally returning pending inputs on an explicit button press. */
+public record RequestAutomationStatusPacket(BlockPos pos, boolean returnInputs) implements CustomPacketPayload {
     public static final Type<RequestAutomationStatusPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(MekEnergistics.MODID, "request_automation_status"));
     public static final StreamCodec<RegistryFriendlyByteBuf, RequestAutomationStatusPacket> STREAM_CODEC =
             StreamCodec.composite(
                     BlockPos.STREAM_CODEC, RequestAutomationStatusPacket::pos,
+                    net.minecraft.network.codec.ByteBufCodecs.BOOL, RequestAutomationStatusPacket::returnInputs,
                     RequestAutomationStatusPacket::new);
 
     @Override
@@ -31,9 +32,12 @@ public record RequestAutomationStatusPacket(BlockPos pos) implements CustomPacke
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player) {
                 ServerPacketTarget.find(player, this.pos, MeAeMachine.class).ifPresent(machine -> {
-                    MeAutomationStatus status = machine.getRecipeAeSupport().patternStatus();
+                    var support = machine.getRecipeAeSupport();
+                    if (returnInputs) support.returnBufferedInputs();
+                    MeAutomationStatus status = support.patternStatus();
                     PacketDistributor.sendToPlayer(player, new AutomationStatusPacket(this.pos,
-                            Optional.ofNullable(status).map(MeAutomationStatus::text)));
+                            Optional.ofNullable(status).map(MeAutomationStatus::text), support.confirmedPatternSlots(),
+                            support.hasBufferedInputs()));
                 });
             }
         });

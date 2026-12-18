@@ -46,6 +46,7 @@ public final class MePatternInputRouter {
     public static final class Plan {
         private final Map<AEKey, Long> requests;
         private final List<Insertion> insertions;
+        private List<Long> laneAmounts;
 
         private Plan(Map<AEKey, Long> requests, List<Insertion> insertions) {
             this.requests = Map.copyOf(requests);
@@ -54,6 +55,14 @@ public final class MePatternInputRouter {
 
         /** Reuses the successful slot distribution for another integral batch size. */
         public Plan forInputs(KeyCounter[] inputs) {
+            // The same key may occupy multiple positional lanes. Aggregated totals alone
+            // cannot prove that a changed split preserves the original assignment.
+            if (laneAmounts != null) {
+                if (inputs.length != laneAmounts.size()) return null;
+                for (int i = 0; i < inputs.length; i++) {
+                    if (inputs[i].getFirstEntry().getLongValue() != laneAmounts.get(i)) return null;
+                }
+            }
             Map<AEKey, Long> requested = normalize(inputs);
             if (requested == null || !this.requests.keySet().equals(requested.keySet())) {
                 return null;
@@ -107,6 +116,18 @@ public final class MePatternInputRouter {
 
         Assignment assignment = new Assignment();
         return assignment.assignLanes(laneInputs, lanePorts, 0) && executePlan(assignment.plan);
+    }
+
+    static Plan lanePlan(KeyCounter[] inputs, List<? extends List<? extends MeInputPort>> lanes) {
+        if (!validLanes(inputs, lanes)) return null;
+        var requests = normalize(inputs);
+        Assignment assignment = new Assignment();
+        if (requests == null || !assignment.assignLanes(inputs, lanes, 0)) return null;
+        Plan plan = new Plan(requests, assignment.plan);
+        if (requests.size() < inputs.length) {
+            plan.laneAmounts = java.util.Arrays.stream(inputs).map(input -> input.getFirstEntry().getLongValue()).toList();
+        }
+        return plan;
     }
 
     /** Returns the largest whole-copy batch that can be simulated by the ports. */
@@ -474,7 +495,7 @@ public final class MePatternInputRouter {
         return new Assignment().assignLanes(inputs, lanePorts, 0);
     }
 
-    private static KeyCounter[] scale(KeyCounter[] inputs, long copies) {
+    public static KeyCounter[] scale(KeyCounter[] inputs, long copies) {
         KeyCounter[] scaled = new KeyCounter[inputs.length];
         try {
             for (int i = 0; i < inputs.length; i++) {

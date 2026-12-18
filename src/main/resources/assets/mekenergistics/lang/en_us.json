@@ -1,4 +1,8 @@
 {
+  "gui.mekenergistics.me_patterns.cached": "Cached",
+  "gui.mekenergistics.me_patterns.return": "Return",
+  "gui.mekenergistics.me_patterns.return.tooltip": "End the job first. Return buffered ingredients to ME storage. Retries when space becomes available.",
+
   "itemGroup.mekenergistics": "Mek Energistics",
   "gui.mekenergistics.me_patterns.title": "Patterns",
   "gui.mekenergistics.me_patterns.button": "Patterns",

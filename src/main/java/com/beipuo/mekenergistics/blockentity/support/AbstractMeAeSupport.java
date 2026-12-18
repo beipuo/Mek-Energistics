@@ -89,6 +89,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     private boolean patternCacheNeedsRebuild;
     private boolean rebuildingPatternCache;
     private boolean updatingPatternSlots;
+    private final MeInputBuffer inputBuffer = new MeInputBuffer();
     private final LegacyPatternRefunds legacyRefunds = new LegacyPatternRefunds();
     private final MePassiveCraftingSettings passiveCraftingSettings = new MePassiveCraftingSettings();
     private Integer clientPassiveCraftingCards;
@@ -244,14 +245,14 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         if (!patternDetails.supportsPushInputsToExternalInventory()) return false;
         KeyCounter[] ordered = externalInputs(patternDetails, inputs);
         if (ordered == null) return false;
-        boolean accepted = routePatternInputs(patternDetails, ordered, inputs);
+        boolean accepted = acceptProviderBatch(patternDetails, ordered, inputs);
         if (accepted) alertAeTicker();
         return accepted;
     }
 
     // The pattern owns the counters it receives. Preserve the CPU's originals for retries.
     @Nullable
-    private static KeyCounter[] externalInputs(IPatternDetails pattern, KeyCounter[] inputs) {
+    static KeyCounter[] externalInputs(IPatternDetails pattern, KeyCounter[] inputs) {
         var remaining = new java.util.HashMap<AEKey, Long>();
         var ordered = new ArrayList<KeyCounter>();
         var copy = new KeyCounter[inputs.length];
@@ -289,7 +290,32 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         return routePatternInputs(pattern, inputs, inputs);
     }
 
-    private boolean routePatternInputs(@Nullable IPatternDetails pattern, KeyCounter[] inputs, KeyCounter[] original) {
+    private boolean acceptProviderBatch(IPatternDetails pattern, KeyCounter[] ordered, KeyCounter[] original) {
+        if (!inputBuffer.occupied() && routePatternInputs(pattern, ordered, original)) return true;
+        var layout = patternInputLayout();
+        if (!inputBuffer.offer(pattern, original, layout)) return false;
+        owner.saveChanges();
+        return true;
+    }
+
+    public final byte[] confirmedPatternSlots() {
+        return dispatchCache.confirmedSlots();
+    }
+
+    public final boolean hasBufferedInputs() {
+        return inputBuffer.refundable() || nodeLifecycle.hasPendingInputs() || legacyRefunds.hasPending();
+    }
+
+    public final void returnBufferedInputs() {
+        nodeLifecycle.returnPendingInputs(legacyRefunds);
+        inputBuffer.refund(legacyRefunds);
+        if (!legacyRefunds.hasPending()) return;
+        owner.saveChanges();
+        processLegacyRefunds();
+        alertAeTicker();
+    }
+
+    boolean routePatternInputs(@Nullable IPatternDetails pattern, KeyCounter[] inputs, KeyCounter[] original) {
         MeInputLayout layout = patternInputLayout();
         boolean changed = this.dispatchCache.route(layout, pattern, inputs, original,
                 pattern != null && layout.supportsReusablePlan()
@@ -300,17 +326,25 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
     long insertProviderInput(AEKey key, long amount, Actionable mode) {
         if (amount <= 0 || !getMainNode().isActive() || isInterfaceOnly() || isPatternBusy()) return 0;
+        if (inputBuffer.occupied()) {
+            return mode == Actionable.SIMULATE ? Math.min(amount, inputBuffer.space(key)) : 0;
+        }
         long accepted = patternInputLayout().supply(key, amount, amount, null,
                 mode == Actionable.SIMULATE ? Action.SIMULATE : Action.EXECUTE);
         if (mode == Actionable.MODULATE && accepted > 0) {
+            dispatchCache.cancelPending();
             owner.saveChanges();
             alertAeTicker();
+        }
+        if (mode == Actionable.SIMULATE && patternInputKeys.contains(key)
+                && patternInputLayout().allowsKey(key)) {
+            return Math.max(accepted, Math.min(amount, inputBuffer.space(key)));
         }
         return accepted;
     }
 
     boolean containsProviderInput(Set<AEKey> keys) {
-        return patternInputLayout().containsAny(keys);
+        return inputBuffer.contains(keys) || patternInputLayout().containsAny(keys);
     }
 
     boolean deliverProviderInputs(List<GenericStack> stacks) {
@@ -321,9 +355,50 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             inputs[i] = new KeyCounter();
             inputs[i].add(stack.what(), stack.amount());
         }
-        if (!routePatternInputs(null, inputs)) return false;
+        // A native send list has no pattern identity. Infer it only for a unique exact ratio.
+        IPatternDetails match = null;
+        KeyCounter[] original = null;
+        if (stacks.isEmpty()) return false;
+        for (var pattern : dispatchCache.candidates(stacks.getFirst().what())) {
+            var candidate = matchProviderBatch(pattern, stacks);
+            if (candidate == null) continue;
+            if (match != null && !match.getDefinition().equals(pattern.getDefinition())) {
+                match = null;
+                break;
+            }
+            match = pattern;
+            original = candidate;
+        }
+        if (match != null) {
+            var ordered = externalInputs(match, original);
+            if (ordered == null || !acceptProviderBatch(match, ordered, original)) return false;
+        } else if (inputBuffer.occupied() || !routePatternInputs(null, inputs)) return false;
         alertAeTicker();
         return true;
+    }
+
+    private static KeyCounter[] matchProviderBatch(IPatternDetails pattern, List<GenericStack> stacks) {
+        try {
+            var slots = pattern.getInputs();
+            if (slots.length != stacks.size() || !pattern.supportsPushInputsToExternalInventory()) return null;
+            var original = new KeyCounter[slots.length];
+            var used = new boolean[slots.length];
+            for (int i = 0; i < slots.length; i++) {
+                for (int j = 0; j < stacks.size(); j++) {
+                    if (used[j]) continue;
+                    var stack = stacks.get(j);
+                    if (java.util.Arrays.stream(slots[i].getPossibleInputs())
+                            .noneMatch(possible -> possible.what().equals(stack.what()))) continue;
+                    used[j] = true;
+                    original[i] = new KeyCounter();
+                    original[i].add(stack.what(), stack.amount());
+                    break;
+                }
+            }
+            return MeConfirmedDispatchCache.countCopies(pattern, original) > 0 ? original : null;
+        } catch (RuntimeException invalid) {
+            return null;
+        }
     }
 
     private boolean processLegacyRefunds() {
@@ -373,6 +448,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     }
 
     private void forgetSuppliedKeys() {
+        dispatchCache.clear();
         this.cachedSuppliedKeys = null;
         this.cachedKeysBesideSupply = null;
     }
@@ -421,6 +497,14 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             }
         } else {
             this.outputRetry.reset();
+        }
+        if (inputBuffer.occupied()) {
+            if (!isPatternBusy() && isEnabledByRedstone() && getMainNode().isActive()
+                    && inputBuffer.refill(this, patternInputLayout(), dispatchCache)) {
+                owner.saveChanges();
+                changed = true;
+            }
+            if (inputBuffer.occupied()) return changed;
         }
         if (machine.hasPassiveCraftingUpgrade()) {
             changed |= processPassiveCrafting(machine.getPassiveCraftingCards());
@@ -647,13 +731,13 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     }
 
     public final boolean canRemovePatternProvider() {
-        return !this.nodeLifecycle.hasProviderWork()
+        return !inputBuffer.occupied() && !legacyRefunds.hasSavedData() && !this.nodeLifecycle.hasProviderWork()
                 && this.patternSlots.stream().allMatch(slot -> slot.getStack().isEmpty());
     }
 
     /** Items held outside the machine's own inventory, which a plain block drop would not carry. */
     final boolean holdsBufferedItems() {
-        return this.nodeLifecycle.hasProviderWork() || this.legacyRefunds.hasSavedData() || !this.interfaceStock.isEmpty()
+        return inputBuffer.occupied() || this.nodeLifecycle.hasProviderWork() || this.legacyRefunds.hasSavedData() || !this.interfaceStock.isEmpty()
                 || this.passiveCraftingSettings.hasRecoverableRemainders() || !this.hiddenPatternSlotTags.isEmpty();
     }
 
@@ -981,6 +1065,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             }
             requestCraftingUpdate();
         }
+        dispatchCache.rebuild(patternSlots, patterns);
         if (saveChanges) {
             this.owner.saveChanges();
         }
@@ -1064,6 +1149,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             }
         }
         this.nodeLifecycle.saveProvider(tag, registries);
+        inputBuffer.save(tag, registries);
         this.legacyRefunds.save(tag, registries);
     }
 
@@ -1135,6 +1221,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             this.updatingPatternSlots = nested;
         }
         this.nodeLifecycle.loadProvider(tag, registries);
+        inputBuffer.load(tag, registries);
         this.legacyRefunds.load(tag, registries);
         // Block entities can be deserialized before they have a level. Decode the
         // restored patterns after the managed node is created on the first tick.
