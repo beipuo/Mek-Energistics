@@ -1,5 +1,6 @@
 package com.beipuo.mekenergistics.item;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.function.LongSupplier;
@@ -7,6 +8,7 @@ import java.util.function.Predicate;
 import mekanism.api.AutomationType;
 import mekanism.api.Upgrade;
 import mekanism.api.functions.ConstantPredicates;
+import mekanism.api.inventory.IInventorySlot;
 import mekanism.api.security.IItemSecurityUtils;
 import mekanism.api.text.EnumColor;
 import mekanism.api.text.TextComponentUtil;
@@ -18,6 +20,7 @@ import mekanism.common.attachments.component.UpgradeAware;
 import mekanism.common.attachments.containers.ContainerType;
 import mekanism.common.attachments.containers.energy.ComponentBackedNoClampEnergyContainer;
 import mekanism.common.attachments.containers.energy.EnergyContainersBuilder;
+import mekanism.common.attachments.containers.item.AttachedItems;
 import mekanism.common.block.attribute.Attribute;
 import mekanism.common.block.attribute.AttributeEnergy;
 import mekanism.common.block.attribute.AttributeHasBounding;
@@ -29,6 +32,8 @@ import mekanism.common.capabilities.energy.BasicEnergyContainer;
 import mekanism.common.capabilities.security.SecurityObject;
 import mekanism.common.config.MekanismConfig;
 import mekanism.common.content.blocktype.FactoryType;
+import mekanism.common.inventory.slot.BasicInventorySlot;
+import mekanism.common.item.interfaces.IDroppableContents;
 import mekanism.common.registries.MekanismDataComponents;
 import mekanism.common.util.InventoryUtils;
 import mekanism.common.util.MekanismUtils;
@@ -53,7 +58,7 @@ import com.beipuo.mekenergistics.block.MeMekanismMachineBlock;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
 import org.jetbrains.annotations.NotNull;
 
-public class MeMachineBlockItem extends BlockItem implements ICapabilityAware, IAttachmentAware {
+public class MeMachineBlockItem extends BlockItem implements ICapabilityAware, IAttachmentAware, IDroppableContents {
     public MeMachineBlockItem(Block block, Item.Properties properties) {
         super(block, properties);
     }
@@ -61,6 +66,20 @@ public class MeMachineBlockItem extends BlockItem implements ICapabilityAware, I
     @Override
     public void onDestroyed(@NotNull ItemEntity item, @NotNull DamageSource damageSource) {
         InventoryUtils.dropItemContents(item, damageSource);
+    }
+
+    @Override
+    public List<IInventorySlot> getDroppedSlots(ItemStack stack) {
+        // The block's inventory is serialized into the drop without item container creators.
+        List<IInventorySlot> slots = new ArrayList<>();
+        for (ItemStack content : stack.getOrDefault(MekanismDataComponents.ATTACHED_ITEMS, AttachedItems.EMPTY).containers()) {
+            if (!content.isEmpty()) {
+                BasicInventorySlot slot = BasicInventorySlot.at(null, 0, 0);
+                slot.setStack(content);
+                slots.add(slot);
+            }
+        }
+        return slots;
     }
 
     @Override
@@ -111,11 +130,10 @@ public class MeMachineBlockItem extends BlockItem implements ICapabilityAware, I
         if (exposesEnergyCapOrTooltips(block)) {
             StorageUtils.addStoredEnergy(stack, tooltip, false);
         }
-        if (Attribute.has(block, AttributeInventory.class) && ContainerType.ITEM.supports(stack)) {
-            try {
-                tooltip.add(MekanismLang.HAS_INVENTORY.translateColored(EnumColor.AQUA, EnumColor.GRAY, YesNo.hasInventory(stack)));
-            } catch (IllegalArgumentException ignored) {
-            }
+        AttachedItems items = stack.get(MekanismDataComponents.ATTACHED_ITEMS);
+        if (Attribute.has(block, AttributeInventory.class) && items != null) {
+            boolean hasItems = items.containers().stream().anyMatch(content -> !content.isEmpty());
+            tooltip.add(MekanismLang.HAS_INVENTORY.translateColored(EnumColor.AQUA, EnumColor.GRAY, YesNo.of(hasItems)));
         }
         if (Attribute.has(block, AttributeUpgradeSupport.class)) {
             UpgradeAware upgradeAware = stack.get(MekanismDataComponents.UPGRADES);

@@ -107,6 +107,8 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
                     Gate.target("mekmm", MEKMM_FACTORY + "TileEntityMoreMachineFactory")),
             Map.entry(".MekmmFactoryMeUpgradeEnergyMixin",
                     Gate.target("mekmm", MEKMM_FACTORY + "TileEntityMoreMachineFactory")),
+            Map.entry(".MekmmItemToChemicalUpgradeDataMixin",
+                    Gate.target("mekmm", "com.jerry.mekaf.common.upgrade.ItemToChemicalUpgradeData")),
             Map.entry(".MekExtrasMoreMachineFactoryMeUpgradeMixin",
                     Gate.target("mekanism_extras", MEKEX_MEKMM_FACTORY + "TileEntityExtraMoreMachineFactory")),
             Map.entry(".MekExtrasMoreMachineFactoryMeUpgradeEnergyMixin",
