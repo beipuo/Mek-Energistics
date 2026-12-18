@@ -15,7 +15,7 @@ import mekanism.api.Action;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Immutable physical input layout shared by direct pushes and smart batching.
+ * Immutable physical input layout shared by AE2 pushes and passive crafting.
  *
  * @param supplied what the supply interface keeps stocked; patterns may leave these inputs out
  */

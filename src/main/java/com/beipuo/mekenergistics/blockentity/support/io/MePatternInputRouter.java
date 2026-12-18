@@ -497,8 +497,7 @@ public final class MePatternInputRouter {
      * Executes a fully simulated plan, rolling every touched port back if any real insert falls
      * short. Snapshots are taken lazily, right before the first real insert into each port:
      * planning only simulates, so that is the same state an up-front snapshot would capture, but
-     * ports the plan never touches are no longer copied (the smart scheduler routes up to hundreds
-     * of times per tick). Ports may wrap overlapping slots (a grouped port and one of its members),
+     * ports the plan never touches are never copied. Ports may wrap overlapping slots (a grouped port and one of its members),
      * so rollback restores in reverse order and the earliest, untouched snapshot is applied last.
      */
     private static boolean executePlan(List<Insertion> plan) {

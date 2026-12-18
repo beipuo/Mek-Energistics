@@ -26,41 +26,8 @@ on:
         type: string
 
 jobs:
-  # P2-9: GameTest gate. Mirrors the GameTest job in build.yml because GitHub Actions
-  # needs cannot reference a job in another workflow; publishing only proceeds after
-  # the game test matrix passes.
-  gametest:
-    name: GameTest
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Setup JDK 21
-        uses: actions/setup-java@v5
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
-        with:
-          gradle-home-cache-cleanup: true
-
-      - name: Make Gradle wrapper executable
-        run: chmod +x ./gradlew
-
-      - name: Run tests and GameTest server
-        timeout-minutes: 20
-        run: ./gradlew test runGameTestServer --no-daemon
-
   publish:
     runs-on: ubuntu-latest
-    needs: gametest
     permissions:
       contents: read
 

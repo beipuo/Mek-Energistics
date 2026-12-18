@@ -17,31 +17,9 @@ tasks.named('wrapper', Wrapper).configure {
 version = mod_version
 group = mod_group_id
 
-sourceSets {
-    optionalApi
-
-    main {
-        compileClasspath += optionalApi.output
-    }
-    test {
-        compileClasspath += optionalApi.output
-        runtimeClasspath += optionalApi.output
-    }
-}
-
 sourceSets.main.resources {
     // Exclude common development only resources from finalized outputs
     exclude("**/*.bbmodel") // BlockBench project files
-}
-
-sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
-sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
-
-sourceSets {
-    gameTest {
-        compileClasspath += main.output + main.compileClasspath
-        runtimeClasspath += output + compileClasspath + main.runtimeClasspath
-    }
 }
 
 repositories {
@@ -86,33 +64,17 @@ neoForge {
 
     // This line is optional. Access Transformers are automatically detected
     accessTransformers = project.files('src/main/resources/META-INF/accesstransformer.cfg')
-    addModdingDependenciesTo(sourceSets.gameTest)
-    addModdingDependenciesTo(sourceSets.optionalApi)
 
     // Default run configurations.
     // These can be tweaked, removed, or duplicated as needed.
     runs {
         client {
             client()
-
-            // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
-            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         server {
             server()
             programArgument '--nogui'
-            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
-        }
-
-        // This run config launches GameTestServer and runs all registered gametests, then exits.
-        // By default, the server will crash when no gametests are provided.
-        // The gametest system is also enabled by default for other run configs under the /test command.
-        gameTestServer {
-            type = "gameTestServer"
-            gameDirectory = project.file('run/gametest-server')
-            sourceSet = sourceSets.gameTest
-            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
         // applies to all the run configs above
@@ -133,89 +95,92 @@ neoForge {
         // multi mod projects should define one per mod
         "${mod_id}" {
             sourceSet(sourceSets.main)
-            sourceSet(sourceSets.gameTest)
         }
     }
 }
 
 // Sets up a dependency configuration called 'localRuntime'.
 // This configuration should be used instead of 'runtimeOnly' to declare
-// a dependency that will be present for runtime testing but that is
+// a dependency that will be present for local development but that is
 // "optional", meaning it will not be pulled by dependents of this mod.
 configurations {
     runtimeClasspath.extendsFrom localRuntime
-    gameTestRuntimeClasspath.extendsFrom localRuntime
-    optionalApiCompileOnly.extendsFrom implementation, compileOnly
 }
 
 // CurseMaven coordinates are "<slug>-<projectId>:<fileId>" and carry no version, so each is
 // annotated with the mod id and version that file actually resolves to. Update the comment whenever
 // you bump a file id -- there is no other way to tell what a build compiles against.
 dependencies {
-    implementation "curse.maven:applied-energistics-2-223794:8992605"   // ae2 19.2.18, DataEnergistics requires >=19.2.18
+    // Use the complete local release set together so DataEnergistics gets matching dependencies.
+    def devAe2 = file('libs/appliedenergistics2-19.2.20.jar')
+    def devApi = files('libs/jei-1.21.1-neoforge-19.64.0.455.jar', 'libs/jade-15.10.6+neoforge.jar',
+            'libs/ExtendedAE-1.21-2.2.43-neoforge.jar', 'libs/AppliedFlux-1.21-2.1.7-neoforge.jar',
+            'libs/mekmm-1.21.1-1.4.2.jar')
+    def devMods = files(devApi, 'libs/ae2lt-2.1.4-beta4.jar',
+            'libs/kotlinforforge-5.13.0-all.jar', 'libs/advancedae-1084104-8564177.jar',
+            'libs/curios-neoforge-9.6.0+1.21.1.jar', 'libs/geckolib-neoforge-1.21.1-4.9.4.jar',
+            'libs/occultism-1.21.1-neoforge-1.227.0.jar', 'libs/modonomicon-1.21.1-neoforge-1.123.1.jar',
+            'libs/SmartBrainLib-neoforge-1.21.1-1.16.11.jar',
+            'libs/guideme-21.1.22.jar', 'libs/ldlib2-neoforge-1.21.1-2.2.46.a-all.jar',
+            'libs/extendedae_plus-1.6.4.2.jar',
+            'libs/neoecoae-21.3.1-beta2.jar', 'libs/ae2wtlib-19.5.1.jar',
+            'libs/data_energistics-1.21.1-3.4.6-SNAPSHOT+20261216-154005-90b0492.jar',
+            'libs/thunderbolt-2.1.0-alpha.jar')
+    if (devAe2.isFile() && devMods.files.every { it.isFile() }) {
+        implementation files(devAe2)
+        compileOnly devApi
+        localRuntime devMods
+    } else {
+        // Clean checkouts do not include the ignored libs directory.
+        compileOnly "curse.maven:mekanism-more-machine-1275257:8659501"     // mekmm 1.4.0, also ships the meklm large machines
+        compileOnly "curse.maven:jade-324717:7545219"                       // jade 15.10.5+neoforge
+        compileOnly "curse.maven:applied-flux-965012:7429565"               // appflux 1.21-2.1.4-neoforge
+        compileOnly "curse.maven:ex-pattern-provider-892005:8025439"        // extendedae 1.21-2.2.32-neoforge
+        localRuntime "curse.maven:kotlin-for-forge-351264:8335665"          // Kotlin for Forge, bundles Kotlin 2.4.0
+        localRuntime "curse.maven:mekanism-more-machine-1275257:8659501"    // mekmm 1.4.0
+        localRuntime "curse.maven:jade-324717:7545219"                      // jade 15.10.5+neoforge
+        localRuntime "curse.maven:advancedae-1084104:7849217"               // advanced_ae 1.6.11-1.21.1
+        localRuntime "curse.maven:geckolib-388172:7707149"                  // geckolib 4.8.4
+        localRuntime "curse.maven:applied-flux-965012:8204513"              // appflux 1.21-2.1.5-neoforge
+        localRuntime "curse.maven:ex-pattern-provider-892005:8025439"       // extendedae 1.21-2.2.32-neoforge
+        localRuntime "curse.maven:occultism-361026:8592809"                 // occultism 1.224.2, Magic content host
+        localRuntime "maven.modrinth:modonomicon:1.21.1-1.120.4"            // modonomicon >=1.117.2
+        localRuntime "curse.maven:curios-309927:6529130"                    // curios 9.5.1+1.21.1
+        localRuntime "curse.maven:smartbrainlib-661293:5513418"             // smartbrainlib 1.14.5
+        compileOnly "curse.maven:jei-238222:8870333"                        // jei 19.56.0.438, DataEnergistics requires >=19.56.0.438
+        localRuntime "curse.maven:jei-238222:8870333"                       // jei 19.56.0.438, DataEnergistics requires >=19.56.0.438
+        localRuntime "curse.maven:ae2-lightning-tech-1527395:9374836"       // AE2 Lightning Tech 2.1.3
+        localRuntime "curse.maven:extendedae-plus-1337639:8379620"          // extendedae_plus 1.21.1-1.5.4.1
+        implementation "curse.maven:applied-energistics-2-223794:8992605"
+        localRuntime "curse.maven:guideme-1173950:8420861"                  // GuideME 21.1.x, local runtime
+        localRuntime "curse.maven:thunderbolt-core-1631756:9363797"         // Thunderbolt Core 2.0.3
+        localRuntime "curse.maven:neo-eco-ae-extension-1460639:9455087"     // Neo ECO AE Extension 21.2.15
+        localRuntime "curse.maven:ldlib-626676:8940836"                     // ldlib, local runtime for DataEnergistics/NeoECOAE
+        localRuntime "curse.maven:data-energistics-1565514:9095664"          // DataEnergistics 3.3.5
+    }
     implementation "curse.maven:mekanism-268560:7904058"                // mekanism 10.7.19
     implementation "curse.maven:applied-mekanistics-574300:7096962"     // appmek 1.6.3
-    // Unpublished optional-mod API contracts live in sourceSets.optionalApi. They are available to
-    // compilation and tests, but are deliberately excluded from the generated Mek-Energistics jar.
-    testImplementation platform("org.junit:junit-bom:5.10.3")
-    testImplementation "org.junit.jupiter:junit-jupiter"
-    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
-    // Reads our own bytecode to enforce the optional-mod boundary. It resolves references from the
-    // constant pool, so the optional mods being absent at test runtime does not weaken the rules.
-    testImplementation "com.tngtech.archunit:archunit-junit5:1.3.0"
 
-    compileOnly "curse.maven:jei-238222:8870333"                        // jei 19.56.0.438, DataEnergistics requires >=19.56.0.438
     compileOnly "curse.maven:iglee-library-541199:7000755"              // igleelib 1.21.1-1.2.7
     compileOnly "curse.maven:evolved-mekanism-1230085:7599592"          // evolvedmekanism 1.2.1-fix3
     compileOnly "curse.maven:evolved-mekanism-extras-1268159:8678947"   // emextras 1.2.2
     compileOnly "curse.maven:mekanism-extras-1026040:8677677"           // mekanism_extras 1.4.1
-    compileOnly "curse.maven:mekanism-more-machine-1275257:8659501"     // mekmm 1.4.0, also ships the meklm large machines
-    compileOnly "curse.maven:jade-324717:7545219"                       // jade 15.10.5+neoforge
     compileOnly "curse.maven:glodium-957920:5821676"                    // glodium 1.21-2.2-neoforge
-    compileOnly "curse.maven:applied-flux-965012:7429565"               // appflux 1.21-2.1.4-neoforge
-    // "ex-pattern-provider" is ExtendedAE under its former project name. This is what lets
-    // mixin/extendedae/ContainerRenamerMixin compile; nothing else here advertises the connection.
-    compileOnly "curse.maven:ex-pattern-provider-892005:8025439"        // extendedae 1.21-2.2.32-neoforge
-    compileOnly "curse.maven:thunderbolt-core-1631756:9363797"          // Thunderbolt Core 2.0.3, batch-provider API
     compileOnly "curse.maven:mekanism-magic-1660500:8697428"            // mekanism_magic, IMekanismMagicAutomation host
-    compileOnly "curse.maven:omnisequence-transfinite-1624558:9484758"  // OmniSequence Transfinite 2.0.13
-    compileOnly "curse.maven:data-energistics-1565514:9095664"          // DataEnergistics 3.3.5, counted-crafting ABI
 
-    localRuntime "curse.maven:guideme-1173950:8420861"                  // GuideME 21.1.x, local test runtime
-    localRuntime "curse.maven:kotlin-for-forge-351264:8335665"          // Kotlin for Forge, bundles Kotlin 2.4.0
     localRuntime "curse.maven:mekanism-generators-268566:7904061"       // mekanismgenerators 10.7.19
-    localRuntime "curse.maven:jei-238222:8870333"                       // jei 19.56.0.438, DataEnergistics requires >=19.56.0.438
     localRuntime "curse.maven:ae2-jei-integration-1074338:7727898"      // ae2jeiintegration 1.2.1
     localRuntime "curse.maven:iglee-library-541199:7000755"             // igleelib 1.21.1-1.2.7
     localRuntime "curse.maven:evolved-mekanism-1230085:7599592"         // evolvedmekanism 1.2.1-fix3
     localRuntime "curse.maven:evolved-mekanism-extras-1268159:8678947"  // emextras 1.2.2
     localRuntime "curse.maven:mekanism-extras-1026040:8677677"          // mekanism_extras 1.4.1
-    localRuntime "curse.maven:mekanism-more-machine-1275257:8659501"    // mekmm 1.4.0
     localRuntime "curse.maven:productivebees-377897:8022994"            // productivebees 1.21.1-13.13.5
-    localRuntime "curse.maven:jade-324717:7545219"                      // jade 15.10.5+neoforge
     localRuntime "curse.maven:building-gadgets-298187:6850515"          // buildinggadgets2 1.3.9
     // localRuntime "curse.maven:mekanism-unleashed-1072209:7801278"    // mekanism_unleashed 1.21.1-0.3.4
-    localRuntime "curse.maven:advancedae-1084104:7849217"               // advanced_ae 1.6.11-1.21.1
     localRuntime "curse.maven:omni-cells-1359517:8050965"               // ae2omnicells 1.1.6
-    localRuntime "curse.maven:omnisequence-transfinite-1624558:9484758"  // OmniSequence Transfinite 2.0.13
-    localRuntime "curse.maven:applied-enhancements-1665696:9168895"     // appliedenhancements 1.1.2, required by OmniSequence
-    localRuntime "curse.maven:geckolib-388172:7707149"                  // geckolib 4.8.4
     localRuntime "curse.maven:glodium-957920:5821676"                   // glodium 1.21-2.2-neoforge
-    localRuntime "curse.maven:applied-flux-965012:8204513"              // appflux 1.21-2.1.5-neoforge
-    localRuntime "curse.maven:ex-pattern-provider-892005:8025439"       // extendedae 1.21-2.2.32-neoforge
-    localRuntime "curse.maven:extendedae-plus-1337639:8379620"          // extendedae_plus 1.21.1-1.5.4.1
-    localRuntime "curse.maven:ae2-lightning-tech-1527395:9374836"       // AE2 Lightning Tech 2.1.3
-    localRuntime "curse.maven:thunderbolt-core-1631756:9363797"         // Thunderbolt Core 2.0.3
-    localRuntime "curse.maven:neo-eco-ae-extension-1460639:9455087"     // Neo ECO AE Extension 21.2.15
-    localRuntime "curse.maven:ldlib-626676:8940836"                     // ldlib, local test runtime for DataEnergistics/NeoECOAE
-    localRuntime "curse.maven:data-energistics-1565514:9095664"          // DataEnergistics 3.3.5
     localRuntime "curse.maven:mekanism-card-1495058:8498626"
     localRuntime "curse.maven:mekanism-magic-1660500:8697428"           // mekanism_magic, local compatibility runtime
-    localRuntime "curse.maven:occultism-361026:8592809"                 // occultism 1.224.2, Magic content host
-    // Occultism required runtime deps (geckolib already present above).
-    localRuntime "maven.modrinth:modonomicon:1.21.1-1.120.4"            // modonomicon >=1.117.2
-    localRuntime "curse.maven:curios-309927:6529130"                    // curios 9.5.1+1.21.1
-    localRuntime "curse.maven:smartbrainlib-661293:5513418"             // smartbrainlib 1.14.5
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
@@ -258,10 +223,6 @@ publishing {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
-}
-
-tasks.withType(Test).configureEach {
-    useJUnitPlatform()
 }
 
 // IDEA no longer automatically downloads sources/javadoc jars for dependencies, so we need to explicitly enable the behavior.

@@ -9,6 +9,7 @@ import appeng.api.networking.IManagedGridNode;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.crafting.ICraftingRequester;
 import appeng.api.networking.ticking.IGridTickable;
+import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MePatternIoOwner;
 import java.util.HashMap;
 import java.util.Map;
@@ -52,10 +53,7 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
     private IManagedGridNode createManagedNode() {
         IManagedGridNode node = GridHelper.createManagedNode(this.owner, new NodeListener())
                 .setTagName(TAG_NODE)
-                .setFlags(GridFlags.REQUIRE_CHANNEL)
-                .addService(ICraftingProvider.class, this.owner)
-                .addService(ICraftingRequester.class, this.requester)
-                .addService(IGridTickable.class, this.tickerFactory.get());
+                .setFlags(GridFlags.REQUIRE_CHANNEL);
         if (this.retainedNodeData != null) {
             node.loadFromNBT(this.retainedNodeData);
         }
@@ -95,6 +93,13 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
             this.nodeState = NodeState.NEW;
         }
         if (this.nodeState == NodeState.NEW) {
+            // AE2 installs its own services in the logic constructor. Register the machine host
+            // and unified ticker last, before creating the live node (also on reconnection).
+            ICraftingProvider provider = this.owner instanceof MeAeMachine machine
+                    ? new MeMachinePatternProvider(this.mainNode, machine) : this.owner;
+            this.mainNode.addService(ICraftingProvider.class, provider)
+                    .addService(ICraftingRequester.class, this.requester)
+                    .addService(IGridTickable.class, this.tickerFactory.get());
             this.mainNode.setInWorldNode(true);
             if (this.owner.getMachine().isMekmmLargeMachine()) {
                 createLargeMachineNodes(level, pos);

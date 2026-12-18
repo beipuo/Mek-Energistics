@@ -12,7 +12,6 @@ import com.beipuo.mekenergistics.network.packet.SetPassiveReservePacket;
 import com.beipuo.mekenergistics.network.packet.SetPassiveStockTargetPacket;
 import com.beipuo.mekenergistics.network.packet.SetPatternTerminalNamePacket;
 import com.beipuo.mekenergistics.network.packet.SetPassiveCraftingSettingsPacket;
-import com.beipuo.mekenergistics.network.packet.SetSmartPatternMultiplicationPacket;
 import com.beipuo.mekenergistics.network.packet.SetTerminalVisibilityPacket;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
@@ -36,10 +35,6 @@ public final class ModNetwork {
         registrar.playToServer(SetInterfaceAutoCraftingPacket.TYPE, SetInterfaceAutoCraftingPacket.STREAM_CODEC, SetInterfaceAutoCraftingPacket::handle);
         registrar.playToServer(RequestAutomationStatusPacket.TYPE, RequestAutomationStatusPacket.STREAM_CODEC, RequestAutomationStatusPacket::handle);
         registrar.playToClient(AutomationStatusPacket.TYPE, AutomationStatusPacket.STREAM_CODEC, AutomationStatusPacket::handle);
-        registrar.playToServer(com.beipuo.mekenergistics.network.packet.RefundPendingPatternsPacket.TYPE,
-                com.beipuo.mekenergistics.network.packet.RefundPendingPatternsPacket.STREAM_CODEC,
-                com.beipuo.mekenergistics.network.packet.RefundPendingPatternsPacket::handle);
-        registrar.playToServer(SetSmartPatternMultiplicationPacket.TYPE, SetSmartPatternMultiplicationPacket.STREAM_CODEC, SetSmartPatternMultiplicationPacket::handle);
         registrar.playToServer(SetTerminalVisibilityPacket.TYPE, SetTerminalVisibilityPacket.STREAM_CODEC, SetTerminalVisibilityPacket::handle);
     }
 }

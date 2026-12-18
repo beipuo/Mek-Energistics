@@ -98,18 +98,9 @@
     "ISideConfigurationMeUpgradeMixin",
     "TileEntityExternalPatternAutomationMeUpgradeMixin",
     "TileEntityMekanismMeUpgradeLifecycleMixin",
-    "ae2.CraftingCpuLogicMixin",
-    "ae2.ExecutingCraftingJobAccessor",
-    "ae2.CraftingTaskProgressAccessor",
-    "ae2.ElapsedTimeTrackerAccessor",
     "dataenergistics.PatternProviderNameHelperMixin",
     "dataenergistics.PatternProviderSyncHelperMixin",
-    "extendedae.ContainerRenamerMixin",
-    "dataenergistics.DataCountedCraftingProviderMixin",
-    "omnisequence.OmniBatchCraftingProviderMixin",
-    "omnisequence.OmniManagedCraftingCpuMixin",
-    "neoecoae.NeoEcoParallelCraftingProviderMixin",
-    "thunderbolt.ThunderboltBatchCraftingProviderMixin"
+    "extendedae.ContainerRenamerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

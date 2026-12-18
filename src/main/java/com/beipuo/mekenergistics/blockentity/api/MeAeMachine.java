@@ -123,14 +123,6 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
         getRecipeAeSupport().setVisibleInPatternAccessTerminal(visible);
     }
 
-    default boolean isSmartPatternMultiplicationEnabled() {
-        return getRecipeAeSupport().isSmartPatternMultiplicationEnabled();
-    }
-
-    default void setSmartPatternMultiplicationEnabled(boolean enabled) {
-        getRecipeAeSupport().setSmartPatternMultiplicationEnabled(enabled);
-    }
-
     default boolean hasPassiveCraftingUpgrade() {
         return getPassiveCraftingCards() > 0;
     }
@@ -163,11 +155,6 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
 
     AbstractMeAeSupport<?> getRecipeAeSupport();
 
-    @Override
-    default AbstractMeAeSupport<?> getPatternAeSupport() {
-        return getRecipeAeSupport();
-    }
-
     default List<IPatternDetails> getAvailablePatterns() {
         if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
             return List.of();
@@ -185,14 +172,6 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
             return false;
         }
         return getRecipeAeSupport().pushPatternWithAdapter(patternDetails, inputHolder);
-    }
-
-    @Override
-    default long maxAcceptedPatternCopies(KeyCounter[] oneCraftInputs) {
-        if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
-            return 0;
-        }
-        return getRecipeAeSupport().maxAcceptedCopies(oneCraftInputs);
     }
 
     @Override

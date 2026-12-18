@@ -21,7 +21,8 @@ final class MeConfirmedDispatchCache {
     private record Pending(AEKey definition, MePatternInputRouter.Plan plan, Map<AEKey, Long> remaining) {
     }
 
-    boolean route(MeInputLayout layout, @Nullable IPatternDetails pattern, KeyCounter[] inputs, boolean outputEmpty) {
+    boolean route(MeInputLayout layout, @Nullable IPatternDetails pattern, KeyCounter[] inputs,
+            KeyCounter[] original, boolean outputEmpty) {
         if (this.layout != layout) {
             clear();
             this.layout = layout;
@@ -49,7 +50,7 @@ final class MeConfirmedDispatchCache {
         }
         boolean samePending = this.pending != null && this.pending.definition().equals(definition)
                 && this.pending.plan().sameAssignment(plan);
-        Map<AEKey, Long> expected = isolated || samePending ? expectedOutputs(pattern, inputs) : Map.of();
+        Map<AEKey, Long> expected = isolated || samePending ? expectedOutputs(pattern, original) : Map.of();
         if (samePending && !expected.isEmpty()) {
             try {
                 expected.forEach((key, amount) -> this.pending.remaining().merge(key, amount, Math::addExact));
@@ -101,8 +102,8 @@ final class MeConfirmedDispatchCache {
 
     private static Map<AEKey, Long> expectedOutputs(IPatternDetails pattern, KeyCounter[] inputs) {
         try {
-            SmartPatternRequest request = SmartPatternRequest.create(pattern, inputs);
-            if (request == null) {
+            long copies = countCopies(pattern, inputs);
+            if (copies <= 0) {
                 return Map.of();
             }
             Map<AEKey, Long> outputs = new HashMap<>();
@@ -110,12 +111,33 @@ final class MeConfirmedDispatchCache {
                 if (output.what() == null || output.amount() <= 0) {
                     return Map.of();
                 }
-                outputs.merge(output.what(), Math.multiplyExact(output.amount(), request.remaining()), Math::addExact);
+                outputs.merge(output.what(), Math.multiplyExact(output.amount(), copies), Math::addExact);
             }
             return outputs;
         } catch (RuntimeException ignored) {
             // An addon's pattern metadata must not make an already committed native insertion fail.
             return Map.of();
         }
+    }
+    private static long countCopies(IPatternDetails pattern, KeyCounter[] inputs) {
+        var slots = pattern.getInputs();
+        if (slots.length != inputs.length || inputs.length == 0) return 0;
+        long copies = -1;
+        for (int i = 0; i < slots.length; i++) {
+            if (inputs[i] == null || inputs[i].size() != 1) return 0;
+            var entry = inputs[i].getFirstEntry();
+            long unit = 0;
+            for (GenericStack possible : slots[i].getPossibleInputs()) {
+                if (possible != null && possible.what().equals(entry.getKey())) {
+                    unit = Math.multiplyExact(possible.amount(), slots[i].getMultiplier());
+                    break;
+                }
+            }
+            if (unit <= 0 || entry.getLongValue() % unit != 0) return 0;
+            long count = entry.getLongValue() / unit;
+            if (copies >= 0 && copies != count) return 0;
+            copies = count;
+        }
+        return copies;
     }
 }

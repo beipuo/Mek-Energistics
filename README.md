@@ -32,7 +32,6 @@ Mek Energistics uses NeoForge's built-in mod configuration screen: open the Mods
 | Pattern Pages (`patternPages`) | server | 2 | 1–16 | Pages in each machine's built-in pattern provider assembly; each page has 36 encoded pattern slots. **Requires a world restart.** Lowering it hides the higher slots but keeps their patterns saved on the machine. |
 | Prefer Network Energy (`preferNetworkEnergy`) | server | Enabled | – | When connected to an AE network, drain AE network (and Applied Flux) energy before the machine's local FE buffer. Disable to use the local buffer first. |
 | Prefer Applied Flux FE (`preferAppliedFluxNetworkFe`) | server | Disabled | – | With Applied Flux installed, drain FE stored by Applied Flux before AE network energy. |
-| Smart Pattern Multiplication by Default (`smartPatternMultiplicationDefault`) | server | Disabled | – | Default for newly placed machines. A machine's own saved setting always wins. |
 | Passive Crafting Uses Energy (`passiveCraftingUsesEnergy`) | server | Disabled | – | The ME Passive Crafting Upgrade pays AE power for the inputs it takes from the network. |
 
 Server options are per world and synced to connected clients, so in multiplayer only the server operator can change them.
@@ -58,7 +57,6 @@ Server options are per world and synced to connected clients, so in multiplayer 
 | Evolved Mekanism / Evolved Mekanism Extras | Alloyer, Chemixer, Solidification Chamber, Thermalizer and higher-tier factories |
 | Mekanism Magic | ME upgrade cards for its machines through the pattern automation SPI |
 | ExtendedAE | Rename machines in pattern access terminals with the quartz cutting knife |
-| DataEnergistics, OmniSequence, NeoECOAE, Thunderbolt Core | Counted / batch crafting CPUs push many copies of a pattern in one operation |
 | Applied Flux | Optional network FE storage support |
 | Mekanism Generators, AE2 JEI Integration, Advanced AE, Omni Cells, Mekanism Unleashed | Can be loaded alongside this mod |
 
@@ -85,13 +83,11 @@ Install the ME upgrade cards directly in the Mekanism upgrade slot:
 | Symptom | What to check |
 | --- | --- |
 | ME upgrade card is rejected by an addon machine | Search the log for `Mek Energistics integration ... disabled`: the installed addon version is not supported. |
-| Smart pattern multiplication switched itself off | A crafting CPU pushed a pre-batched input set; the log names the machine and pattern. Re-enable it in the pattern window. |
 | `Skipping invalid encoded pattern` in the log | The pattern no longer decodes (for example its recipe was removed by a datapack). Re-encode it. |
 
 ## Build
 
 ```powershell
-.\gradlew.bat build --no-problems-report                  # compile, unit tests, jar
-.\gradlew.bat runGameTestServer                           # in-game GameTests
+.\gradlew.bat build --no-problems-report                  # compile and package
 .\gradlew.bat runClient -Pmekenergistics.debugRuns=true   # client with DEBUG logging
 ```

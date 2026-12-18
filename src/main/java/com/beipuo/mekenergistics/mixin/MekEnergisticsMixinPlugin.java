@@ -6,8 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import com.beipuo.mekenergistics.compat.dataenergistics.DataAbiGate;
-import com.beipuo.mekenergistics.compat.omnisequence.OmniBatchCompat;
 import net.neoforged.fml.loading.LoadingModList;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -28,9 +26,7 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
      * {@code Large*} accessors target {@code com.jerry.meklm.*}, a sub-module of {@code mekmm} that
      * {@link com.beipuo.mekenergistics.compat.OptionalCompatClasses#hasMekmmLargeMachines()} probes
      * for at registration time for exactly this reason; gating them on the mod id alone left the
-     * mixin enabled against a class that need not be present. The Data/Omni bridge mixins gate on
-     * every ABI class their bytecode references so a missing member disables the whole bridge
-     * instead of leaving a half-applied mixin that double-batches.
+     * mixin enabled against a class that need not be present.
      */
     private record Gate(List<String> modIds, List<String> targetClasses) {
         static Gate mod(String modId) {
@@ -50,8 +46,6 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
         }
     }
 
-    private static final Set<Boolean> DATA_BRIDGE_STATE_REPORTED = ConcurrentHashMap.newKeySet();
-    private static final Set<Boolean> OMNI_BRIDGE_STATE_REPORTED = ConcurrentHashMap.newKeySet();
 
     private static final String MEKLM_MACHINE = "com.jerry.meklm.common.tile.machine.";
     private static final String MEKEX_FACTORY = "com.jerry.mekextras.common.tile.factory.";
@@ -69,33 +63,6 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
             "com.jerry.mekextras.common.integration.mekaf.tile.factory.";
     private static final String EMEXTRAS_MEKAF_FACTORY =
             "io.github.masyumero.emextras.common.integration.mekaf.tile.factory.";
-    private static final String DATA_COUNTED_PROVIDER =
-            "com.fish_dan_.data_energistics.common.crafting.trinity.dispatch.provider.CountedCraftingProvider";
-    private static final String DATA_COUNTED_ADMISSION =
-            "com.fish_dan_.data_energistics.api.crafting.dispatch.CountedCraftingAdmission";
-    private static final String DATA_COUNTED_CAPACITY =
-            "com.fish_dan_.data_energistics.api.crafting.dispatch.CountedCraftingCapacity";
-    private static final String DATA_COUNTED_PREPARATION =
-            "com.fish_dan_.data_energistics.common.crafting.trinity.dispatch.commit.CountedCraftingPreparation";
-    private static final String DATA_TARGET_AVAILABILITY =
-            "com.fish_dan_.data_energistics.common.crafting.trinity.dispatch.model.CraftingDispatchTargetAvailability";
-    private static final String DATA_DISPATCH_TARGET =
-            "com.fish_dan_.data_energistics.common.crafting.trinity.dispatch.model.CraftingDispatchTarget";
-    private static final String DATA_COUNTED_TARGET =
-            "com.fish_dan_.data_energistics.api.crafting.dispatch.CountedCraftingTarget";
-    private static final String DATA_COUNTED_ROUTING_MODE =
-            "com.fish_dan_.data_energistics.api.crafting.dispatch.CountedCraftingRoutingMode";
-    private static final String OMNI_MOLECULAR_BATCH_PROVIDER =
-            "com.atir.molecularmanipulator.integration.ae2.MolecularBatchCraftingProvider";
-    private static final String OMNI_COMPUTATION_CORE =
-            "com.atir.molecularmanipulator.blockentity.OmniComputationCoreBlockEntity";
-    private static final String NEOECO_PARALLEL_PROVIDER =
-            "cn.dancingsnow.neoecoae.api.me.provider.ECOParallelCraftingProvider";
-    private static final String THUNDERBOLT_BATCH_PROVIDER =
-            "com.moakiee.thunderbolt.api.crafting.batch.IBatchCraftingProvider";
-    private static final String THUNDERBOLT_DISPATCH_MODE =
-            "com.moakiee.thunderbolt.api.crafting.batch.BatchDispatchMode";
-
     private static final Map<String, Gate> OPTIONAL_MIXINS = Map.ofEntries(
             Map.entry(".TileEntityAlloyerAccessor", Gate.mod("evolvedmekanism")),
             Map.entry(".TileEntitySolidifierAccessor", Gate.mod("evolvedmekanism")),
@@ -203,19 +170,7 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
                     Gate.target("mekmm", MEKLM_MACHINE + "TileEntityLargeAntiprotonicNucleosynthesizer")),
             Map.entry(".extendedae.ContainerRenamerMixin", Gate.mod("extendedae")),
             Map.entry(".dataenergistics.PatternProviderSyncHelperMixin", Gate.mod("data_energistics")),
-            Map.entry(".dataenergistics.PatternProviderNameHelperMixin", Gate.mod("data_energistics")),
-            Map.entry(".dataenergistics.DataCountedCraftingProviderMixin",
-                    Gate.targets("data_energistics", DATA_COUNTED_PROVIDER, DATA_COUNTED_ADMISSION,
-                            DATA_COUNTED_PREPARATION, DATA_TARGET_AVAILABILITY, DATA_DISPATCH_TARGET,
-                            DATA_COUNTED_CAPACITY, DATA_COUNTED_TARGET, DATA_COUNTED_ROUTING_MODE)),
-            Map.entry(".omnisequence.OmniBatchCraftingProviderMixin",
-                    Gate.targets("molecularmanipulator", OMNI_MOLECULAR_BATCH_PROVIDER, OMNI_COMPUTATION_CORE)),
-            Map.entry(".omnisequence.OmniManagedCraftingCpuMixin",
-                    Gate.targets("molecularmanipulator", OMNI_MOLECULAR_BATCH_PROVIDER, OMNI_COMPUTATION_CORE)),
-            Map.entry(".neoecoae.NeoEcoParallelCraftingProviderMixin",
-                    Gate.targets("neoecoae", NEOECO_PARALLEL_PROVIDER)),
-            Map.entry(".thunderbolt.ThunderboltBatchCraftingProviderMixin",
-                    Gate.targets("thunderbolt", THUNDERBOLT_BATCH_PROVIDER, THUNDERBOLT_DISPATCH_MODE)));
+            Map.entry(".dataenergistics.PatternProviderNameHelperMixin", Gate.mod("data_energistics")));
 
     @Override
     public void onLoad(String mixinPackage) {
@@ -237,46 +192,13 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
                 boolean targetsPresent = gate.targetClasses().stream()
                         .allMatch(MekEnergisticsMixinPlugin::isClassPresent);
                 if (!targetsPresent) {
-                    reportBridgeState(mixinClassName, false);
                     reportDisabledIntegration(mixinClassName, gate);
                     return false;
                 }
-                reportBridgeState(mixinClassName, true);
                 return true;
             }
         }
         return true;
-    }
-
-    /**
-     * Logs a bridge state transition once per boot. The Data and Omni counted-crafting bridges are
-     * only safe as a whole: any half-applied mixin would either run both batching engines over the
-     * same push or bind against a class that is not there. A bridge that is present but whose ABI
-     * does not match must degrade loudly instead of silently skipping while still claiming
-     * compatibility.
-     */
-    private static void reportBridgeState(String mixinClassName, boolean enabled) {
-        if (mixinClassName.endsWith(".dataenergistics.DataCountedCraftingProviderMixin")) {
-            if (!enabled && DATA_BRIDGE_STATE_REPORTED.add(false)) {
-                DataAbiGate.countedBridgeWarning(true,
-                                isClassPresent(DATA_COUNTED_PROVIDER),
-                                isClassPresent(DATA_COUNTED_ADMISSION))
-                        .ifPresent(LOGGER::warn);
-            }
-        } else if (mixinClassName.endsWith(".omnisequence.OmniBatchCraftingProviderMixin")
-                || mixinClassName.endsWith(".omnisequence.OmniManagedCraftingCpuMixin")) {
-            if (OMNI_BRIDGE_STATE_REPORTED.add(enabled)) {
-                if (enabled) {
-                    LOGGER.info("OmniSequence batch bridge enabled: MolecularBatchCraftingProvider"
-                            + " and OmniComputationCoreBlockEntity present");
-                } else {
-                    OmniBatchCompat.bridgeWarning(true,
-                                    isClassPresent(OMNI_MOLECULAR_BATCH_PROVIDER),
-                                    isClassPresent(OMNI_COMPUTATION_CORE))
-                            .ifPresent(LOGGER::warn);
-                }
-            }
-        }
     }
 
     /**

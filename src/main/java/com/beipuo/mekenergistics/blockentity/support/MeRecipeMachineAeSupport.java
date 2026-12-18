@@ -36,7 +36,6 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
         container.track(SyncableInt.create(this.owner::getPassiveCraftingCards, this::setClientPassiveCraftingCards));
         container.track(SyncableInt.create(this::machineModeId, this::setClientMachineMode));
         container.track(SyncableInt.create(() -> outputModeSupplier.get().ordinal(), mode -> outputModeSetter.accept(AeOutputMode.byId(mode))));
-        container.track(SyncableBoolean.create(this.owner::isSmartPatternMultiplicationEnabled, this.owner::setSmartPatternMultiplicationEnabled));
         container.track(SyncableBoolean.create(this::isVisibleInPatternAccessTerminal, this::setVisibleInPatternAccessTerminal));
         container.track(SyncableInt.create(() -> getPassiveCraftingSettings().intervalTicks(), value -> getPassiveCraftingSettings().set(value, getPassiveCraftingSettings().multiplier())));
         container.track(SyncableLong.create(() -> getPassiveCraftingSettings().multiplier(), value -> getPassiveCraftingSettings().set(getPassiveCraftingSettings().intervalTicks(), value)));
@@ -46,7 +45,7 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
         container.track(SyncableInt.create(() -> getPassiveCraftingSettings().order().ordinal(), value -> getPassiveCraftingSettings().setOrder(MePassiveOrder.byId(value))));
     }
 
-    /** Drains declared outputs before allowing another smart batch into the machine. */
+    /** Processes machine outputs and interface stock. */
     public boolean processPatternIo(AeOutputMode mode, boolean sendUpdatePacket) {
         return processPatternModeTick(this.owner, mode, sendUpdatePacket);
     }

@@ -34,7 +34,6 @@ public final class MeMemoryCardSettings {
     static final String OUTPUT_MODE = "mekenergistics.output_mode";
     static final String TERMINAL_NAME = "mekenergistics.pattern_terminal_name";
     static final String TERMINAL_VISIBLE = "mekenergistics.pattern_terminal_visible";
-    static final String SMART_MULTIPLICATION = "mekenergistics.smart_multiplication";
     static final String PASSIVE_INTERVAL = "mekenergistics.passive_interval";
     static final String PASSIVE_MULTIPLIER = "mekenergistics.passive_multiplier";
     static final String PASSIVE_STOCK_LOW = "mekenergistics.passive_stock_low";
@@ -135,8 +134,6 @@ public final class MeMemoryCardSettings {
     private static void putPatternModeSettings(Map<String, String> settings, AbstractMeAeSupport<?> support,
             boolean passiveCrafting) {
         if (!passiveCrafting) {
-            // Passive crafting forces this switch off, so its state says nothing about the choice.
-            settings.put(SMART_MULTIPLICATION, Boolean.toString(support.isSmartPatternMultiplicationEnabled()));
             return;
         }
         MePassiveCraftingSettings passive = support.getPassiveCraftingSettings();
@@ -149,10 +146,6 @@ public final class MeMemoryCardSettings {
     }
 
     private static void applyPatternModeSettings(Map<String, String> settings, AbstractMeAeSupport<?> support) {
-        Boolean smartMultiplication = parseBoolean(settings.get(SMART_MULTIPLICATION));
-        if (smartMultiplication != null) {
-            support.setSmartPatternMultiplicationEnabled(smartMultiplication);
-        }
         MePassiveCraftingSettings passive = support.getPassiveCraftingSettings();
         if (settings.containsKey(PASSIVE_INTERVAL) || settings.containsKey(PASSIVE_MULTIPLIER)) {
             long interval = parseLong(settings.get(PASSIVE_INTERVAL), passive.intervalTicks());
