@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_dense_smelting_factory"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "evolvedmekanism:dense_smelting_factory"

@@ -49,7 +49,6 @@ class CompatBoundaryRulesTest {
             "com.beipuo.mekenergistics.item.MeInstallerTargetResolver",
             "com.beipuo.mekenergistics.item.MeInstallerUpgradeHandler",
             "com.beipuo.mekenergistics.client.ClientSetup",
-            "com.beipuo.mekenergistics.blockentity.MeMekanismMachineBlockEntity",
             "com.beipuo.mekenergistics.compat.catalog.CompatMachineCatalog");
 
     private static final String[] OPTIONAL_ADAPTER_PACKAGES = {

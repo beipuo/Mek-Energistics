@@ -3,24 +3,44 @@ package com.beipuo.mekenergistics.upgrade;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 public final class MePassiveCraftingSettings {
     public static final int DEFAULT_INTERVAL_TICKS = 20;
     public static final int MIN_INTERVAL_TICKS = 1;
     public static final int MAX_INTERVAL_TICKS = 72_000;
-    public static final long MAX_COPIES_PER_TICK = 64;
+    /** Copies per run with one card; every further card doubles the limit. */
+    public static final long COPIES_WITH_ONE_CARD = 64;
+    public static final long MAX_COPIES_PER_TICK = copyLimit(MeUpgradeType.PASSIVE_CRAFTING.getMaxCount());
     public static final int MAX_PATTERN_SCAN_PER_TICK = 8;
     private static final String TAG_RECOVERY_BUFFER = "PassiveCraftingRecoveryBuffer";
     private static final String TAG_RECOVERY_KEY = "Key";
+    private static final String TAG_STOCK_LOW = "PassiveCraftingStockLow";
+    private static final String TAG_STOCK_HIGH = "PassiveCraftingStockHigh";
+    private static final String TAG_RESERVE = "PassiveCraftingReserve";
+    private static final String TAG_ORDER = "PassiveCraftingOrder";
+    private static final String TAG_REFILLING = "PassiveCraftingRefilling";
 
     private int intervalTicks = DEFAULT_INTERVAL_TICKS;
     private long multiplier = 1;
     private int countdown = DEFAULT_INTERVAL_TICKS;
     private int patternScanCursor;
+    private long stockLow;
+    private long stockHigh;
+    private long reserve;
+    private MePassiveOrder order = MePassiveOrder.ROUND_ROBIN;
+    /** Result of the last run; not saved. */
+    @Nullable
+    private MeAutomationStatus status;
+    /** Outputs that fell below the lower bound and are being crafted up to the upper one. */
+    private final Set<AEKey> refilling = new HashSet<>();
     private final List<RecoveryEntry> recoveryBuffer = new ArrayList<>();
     private int patternsScanned;
     private int patternsRejected;
@@ -33,6 +53,10 @@ public final class MePassiveCraftingSettings {
     public int patternScanCursor() { return patternScanCursor; }
     public int patternScanBudget() { return MAX_PATTERN_SCAN_PER_TICK; }
 
+    public static long copyLimit(int cards) {
+        return COPIES_WITH_ONE_CARD << Math.clamp(cards, 1, MeUpgradeType.PASSIVE_CRAFTING.getMaxCount()) - 1;
+    }
+
     public long cappedCopies(long requestedCopies) {
         return Math.max(1, Math.min(requestedCopies, MAX_COPIES_PER_TICK));
     }
@@ -41,6 +65,61 @@ public final class MePassiveCraftingSettings {
         intervalTicks = Math.clamp(requestedIntervalTicks, MIN_INTERVAL_TICKS, MAX_INTERVAL_TICKS);
         multiplier = cappedCopies(requestedMultiplier);
         countdown = intervalTicks;
+    }
+
+    /** Lower bound exactly as entered; see {@link #copiesUntilStocked} for how it is applied. */
+    public long stockLow() { return stockLow; }
+    /** Upper bound; 0 turns the stock target off. */
+    public long stockHigh() { return stockHigh; }
+    public boolean hasStockTarget() { return stockHigh > 0; }
+
+    /** Amount of every ingredient that passive crafting leaves in the network; 0 uses everything. */
+    public long reserve() { return reserve; }
+    public void setReserve(long amount) { this.reserve = Math.max(0, amount); }
+
+    public MePassiveOrder order() { return order; }
+    public void setOrder(MePassiveOrder newOrder) {
+        if (newOrder != this.order) {
+            this.order = newOrder;
+            this.patternScanCursor = 0;
+        }
+    }
+
+    @Nullable
+    public MeAutomationStatus status() { return status; }
+    void setStatus(MeAutomationStatus newStatus) { this.status = newStatus; }
+
+    public void setStockTarget(long low, long high) {
+        long newLow = Math.max(0, low);
+        long newHigh = Math.max(0, high);
+        if (newLow != this.stockLow || newHigh != this.stockHigh) {
+            this.stockLow = newLow;
+            this.stockHigh = newHigh;
+            this.refilling.clear();
+        }
+    }
+
+    /**
+     * Copies still wanted of a pattern whose primary output is {@code output}. Crafting starts once
+     * the network holds less than the lower bound and goes on until the upper one is reached. A
+     * missing lower bound, or one above the upper bound, means the upper bound.
+     */
+    public long copiesUntilStocked(AEKey output, long stored, long amountPerCopy) {
+        if (!hasStockTarget() || amountPerCopy <= 0) {
+            return Long.MAX_VALUE;
+        }
+        if (stored >= this.stockHigh) {
+            this.refilling.remove(output);
+            return 0;
+        }
+        long low = this.stockLow <= 0 ? this.stockHigh : Math.min(this.stockLow, this.stockHigh);
+        if (stored < low) {
+            this.refilling.add(output);
+        } else if (!this.refilling.contains(output)) {
+            return 0;
+        }
+        long missing = this.stockHigh - stored;
+        return missing / amountPerCopy + (missing % amountPerCopy == 0 ? 0 : 1);
     }
 
     public boolean tick() {
@@ -53,6 +132,19 @@ public final class MePassiveCraftingSettings {
         tag.putInt("PassiveCraftingInterval", intervalTicks);
         tag.putLong("PassiveCraftingMultiplier", multiplier);
         tag.putInt("PassiveCraftingScanCursor", patternScanCursor);
+        tag.putLong(TAG_STOCK_LOW, stockLow);
+        tag.putLong(TAG_STOCK_HIGH, stockHigh);
+        tag.putLong(TAG_RESERVE, reserve);
+        tag.putByte(TAG_ORDER, (byte) order.ordinal());
+        if (this.refilling.isEmpty()) {
+            tag.remove(TAG_REFILLING);
+        } else {
+            ListTag keys = new ListTag();
+            for (AEKey key : this.refilling) {
+                keys.add(key.toTagGeneric(registries));
+            }
+            tag.put(TAG_REFILLING, keys);
+        }
         if (this.recoveryBuffer.isEmpty()) {
             tag.remove(TAG_RECOVERY_BUFFER);
             return;
@@ -69,7 +161,17 @@ public final class MePassiveCraftingSettings {
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
         set(tag.contains("PassiveCraftingInterval") ? tag.getInt("PassiveCraftingInterval") : DEFAULT_INTERVAL_TICKS,
                 tag.contains("PassiveCraftingMultiplier") ? tag.getLong("PassiveCraftingMultiplier") : 1);
+        setReserve(tag.getLong(TAG_RESERVE));
+        setOrder(MePassiveOrder.byId(tag.getByte(TAG_ORDER)));
         this.patternScanCursor = tag.contains("PassiveCraftingScanCursor") ? tag.getInt("PassiveCraftingScanCursor") : 0;
+        setStockTarget(tag.getLong(TAG_STOCK_LOW), tag.getLong(TAG_STOCK_HIGH));
+        this.refilling.clear();
+        for (Tag entry : tag.getList(TAG_REFILLING, Tag.TAG_COMPOUND)) {
+            AEKey key = AEKey.fromTagGeneric(registries, (CompoundTag) entry);
+            if (key != null) {
+                this.refilling.add(key);
+            }
+        }
         this.recoveryBuffer.clear();
         ListTag buffer = tag.getList(TAG_RECOVERY_BUFFER, CompoundTag.TAG_COMPOUND);
         for (int i = 0; i < buffer.size(); i++) {

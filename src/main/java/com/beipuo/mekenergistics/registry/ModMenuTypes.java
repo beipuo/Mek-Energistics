@@ -14,7 +14,6 @@ import com.beipuo.mekenergistics.blockentity.machine.process.MeElectricMachineBl
 import com.beipuo.mekenergistics.blockentity.machine.chemical.MeElectrolyticSeparatorBlockEntity;
 import com.beipuo.mekenergistics.blockentity.machine.process.MeFormulaicAssemblicatorBlockEntity;
 import com.beipuo.mekenergistics.blockentity.machine.chemical.MeIsotopicCentrifugeBlockEntity;
-import com.beipuo.mekenergistics.blockentity.MeMekanismMachineBlockEntity;
 import com.beipuo.mekenergistics.blockentity.machine.process.MeMetallurgicInfuserBlockEntity;
 import com.beipuo.mekenergistics.blockentity.machine.chemical.MeNutritionalLiquifierBlockEntity;
 import com.beipuo.mekenergistics.blockentity.machine.process.MePaintingMachineBlockEntity;
@@ -47,8 +46,6 @@ public final class ModMenuTypes {
 
     public static final ContainerTypeRegistryObject<MePatternMachineContainer<MeElectricMachineBlockEntity>> ME_ELECTRIC_MACHINE =
             registerPatternContainer("me_electric_machine", MeElectricMachineBlockEntity.class);
-    public static final ContainerTypeRegistryObject<MePatternMachineContainer<MeMekanismMachineBlockEntity>> ME_GENERIC_MACHINE =
-            registerPatternContainer("me_generic_machine", MeMekanismMachineBlockEntity.class);
     public static final ContainerTypeRegistryObject<MePatternMachineContainer<MeAdvancedElectricMachineBlockEntity>> ME_ADVANCED_ELECTRIC_MACHINE =
             registerPatternContainer("me_advanced_electric_machine", MeAdvancedElectricMachineBlockEntity.class);
     public static final ContainerTypeRegistryObject<MePatternMachineContainer<MeMetallurgicInfuserBlockEntity>> ME_METALLURGIC_INFUSER =
@@ -235,7 +232,10 @@ public final class ModMenuTypes {
             return ME_ADVANCED_ELECTRIC_MACHINE;
         }
         ContainerTypeRegistryObject<?> explicitContainer = EXPLICIT_MACHINE_CONTAINERS.get(machine);
-        return explicitContainer == null ? ME_GENERIC_MACHINE : asMachineContainer(explicitContainer);
+        if (explicitContainer == null) {
+            throw new IllegalArgumentException("No menu for ME machine " + machine.name());
+        }
+        return asMachineContainer(explicitContainer);
     }
 
     @SuppressWarnings("unchecked")

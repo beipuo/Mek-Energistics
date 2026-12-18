@@ -45,13 +45,13 @@ public final class MeUpgradeRecipeMachineRuntime {
 
         @Override
         public boolean isPatternInventoryEmpty() {
-            return MeUpgradeRecipeMachineRuntime.this.support.getPatternSlots().stream()
+            return MeUpgradeRecipeMachineRuntime.this.machine.getRecipeAeSupport().getPatternSlots().stream()
                     .allMatch(slot -> slot.getStack().isEmpty());
         }
 
         @Override
         public boolean isInterfaceInventoryEmpty() {
-            return MeUpgradeRecipeMachineRuntime.this.support.canRemoveInterfaceUpgrade();
+            return MeUpgradeRecipeMachineRuntime.this.machine.getRecipeAeSupport().canRemoveInterfaceUpgrade();
         }
 
         @Override
@@ -117,7 +117,8 @@ public final class MeUpgradeRecipeMachineRuntime {
     public void onMeUpgradeStateChanged() {
         this.tile.setChanged();
         invalidateCapabilities();
-        this.support.alertAeTicker();
+        // Native ME factories bring their own support object.
+        this.machine.getRecipeAeSupport().onUpgradesChanged();
     }
 
     private void markUpgradeDirty() {
@@ -199,7 +200,7 @@ public final class MeUpgradeRecipeMachineRuntime {
             return;
         }
         container.track(SyncableBoolean.create(() -> installed(true), this.state::acceptClientActive));
-        this.support.addAeTrackers(container, this::outputMode, mode -> this.outputMode = mode, true);
+        this.support.addAeTrackers(container, this::outputMode, mode -> this.outputMode = mode);
     }
 
     public void save(CompoundTag tag, HolderLookup.Provider registries) {

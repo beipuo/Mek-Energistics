@@ -170,6 +170,74 @@ class MeSmartPatternMultiplicationTest {
     }
 
     @Test
+    void blockedMachineBacksOffButRetriesAsSoonAsItsInputsChange() {
+        FakeKey key = new FakeKey("stamped_input");
+        MeSmartPatternMultiplication multiplication = new MeSmartPatternMultiplication();
+        assertTrue(multiplication.enqueueForTesting(key, List.of(new GenericStack(key, 1)), 8));
+        StampedFeeder feeder = new StampedFeeder();
+
+        for (int tick = 0; tick < 200; tick++) {
+            assertFalse(multiplication.processNext(feeder));
+        }
+        assertTrue(feeder.probes < 20, "blocked passes must back off, probed " + feeder.probes);
+
+        feeder.capacity = 8;
+        feeder.stamp++;
+        assertTrue(multiplication.processNext(feeder), "a changed input must be retried on the same tick");
+        assertFalse(multiplication.hasPendingWork());
+    }
+
+    @Test
+    void idleQueueNeverTouchesTheMachine() {
+        assertFalse(new MeSmartPatternMultiplication().processNext(inputs -> {
+            throw new AssertionError("nothing is queued");
+        }));
+    }
+
+    @Test
+    void releasingUnroutableRequestsRefundsOnlyThose() {
+        FakeKey stuck = new FakeKey("stuck");
+        FakeKey waiting = new FakeKey("waiting");
+        MeSmartPatternMultiplication multiplication = new MeSmartPatternMultiplication();
+        assertTrue(multiplication.enqueueForTesting(stuck, List.of(new GenericStack(stuck, 3)), 5));
+        assertTrue(multiplication.enqueueForTesting(waiting, List.of(new GenericStack(waiting, 1)), 2));
+
+        assertEquals(List.of(stuck), multiplication.releaseUnroutable(inputs -> inputs[0].get(stuck) > 0));
+        assertTrue(multiplication.hasQueuedInputs());
+        List<GenericStack> returned = new ArrayList<>();
+        assertTrue(multiplication.refundPending(stack -> {
+            returned.add(stack);
+            return stack.amount();
+        }));
+        assertEquals(List.of(new GenericStack(stuck, 15)), returned);
+        assertTrue(multiplication.processNext(new CountingFeeder(waiting, 2)));
+        assertFalse(multiplication.hasPendingWork());
+    }
+
+    private static final class StampedFeeder implements MeSmartPatternMultiplication.CapacityAwareFeeder {
+        private long capacity;
+        private long stamp = 1;
+        private int probes;
+
+        @Override
+        public long maxAcceptedCopies(KeyCounter[] oneCraftInputs) {
+            this.probes++;
+            return this.capacity;
+        }
+
+        @Override
+        public boolean feed(KeyCounter[] inputs) {
+            this.capacity = 0;
+            return true;
+        }
+
+        @Override
+        public long inputStamp() {
+            return this.stamp;
+        }
+    }
+
+    @Test
     void successfulFeedResetsBackoffForRemainingQueue() {
         FakeKey blockedKey = new FakeKey("blocked_then_available");
         FakeKey availableKey = new FakeKey("available_after_success");

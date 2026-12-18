@@ -31,7 +31,8 @@ Mek Energistics uses NeoForge's built-in mod configuration screen: open the Mods
 | Prefer Network Energy (`preferNetworkEnergy`) | server | Enabled | – | When connected to an AE network, drain AE network (and Applied Flux) energy before the machine's local FE buffer. Disable to use the local buffer first. |
 | Prefer Applied Flux FE (`preferAppliedFluxNetworkFe`) | server | Disabled | – | With Applied Flux installed, drain FE stored by Applied Flux before AE network energy. |
 | Smart Pattern Multiplication by Default (`smartPatternMultiplicationDefault`) | server | Disabled | – | Default for newly placed machines. A machine's own saved setting always wins. |
-| Hide JEI Machine Variants (`hideJeiMachineVariants`) | client | Enabled | – | Hides duplicate ME factory variants (and the ME Output Interface upgrade card) from JEI. Recipe pages keep the basic ME machine as the catalyst; the hidden variants stay craftable and usable. |
+| Passive Crafting Uses Energy (`passiveCraftingUsesEnergy`) | server | Disabled | – | The ME Passive Crafting Upgrade pays AE power for the inputs it takes from the network. |
+| Hide JEI Machine Variants (`hideJeiMachineVariants`) | client | Enabled | – | Hides duplicate ME factory variants (and the ME Supply Interface upgrade card) from JEI. Recipe pages keep the basic ME machine as the catalyst; the hidden variants stay craftable and usable. |
 
 Server options are per world and synced to connected clients, so in multiplayer only the server operator can change them.
 
@@ -75,8 +76,8 @@ If an optional mod is installed but its version is not supported, the matching i
 Plain Mekanism machines can also join the ME network without being replaced, by installing an upgrade card in their Mekanism upgrade slot:
 
 - **ME Pattern Provider Upgrade** – adds the built-in pattern provider assembly.
-- **ME Passive Crafting Upgrade** – requires the pattern provider; periodically submits the installed patterns directly from ME storage (interval 1–72000 ticks, multiplier 1–64 per order).
-- **ME Output Interface Upgrade** – keeps configured items stocked in the machine from ME storage. Cannot be combined with the other two cards, and cannot be removed while it still holds stock.
+- **ME Passive Crafting Upgrade** – requires the pattern provider; periodically submits the installed patterns directly from ME storage (interval 1–72000 ticks, multiplier 1–64 per order; up to four cards, each further one doubles the maximum, up to 512). An optional stock target starts crafting below one amount and stops at another, a reserve stays in the network untouched, and patterns run in rotation, in slot order or lowest stock first.
+- **ME Supply Interface Upgrade** – keeps configured items, fluids and chemicals stocked in the machine from ME storage. With auto-crafting switched on it orders what the network lacks. Together with the pattern provider card it keeps some inputs stocked, such as a catalyst or a chemical, and patterns only contain the other ingredients; each input then holds the configured amount, at most half of its capacity, so that patterns which list the ingredient themselves still fit. Alone it runs no patterns, not even those of a native ME machine, and cannot be combined with passive crafting. It cannot be removed while it still holds stock.
 
 ## Troubleshooting
 

@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_infinite_infusing_factory"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "mekanism_extras:infinite_infusing_factory"

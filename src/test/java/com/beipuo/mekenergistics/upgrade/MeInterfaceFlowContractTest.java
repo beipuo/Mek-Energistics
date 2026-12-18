@@ -11,39 +11,39 @@ import org.junit.jupiter.api.Test;
 class MeInterfaceFlowContractTest {
     private static final Path SUPPORT = Path.of(
             "src/main/java/com/beipuo/mekenergistics/blockentity/support/AbstractMeAeSupport.java");
+    private static final Path STOCK = Path.of(
+            "src/main/java/com/beipuo/mekenergistics/blockentity/support/MeInterfaceStock.java");
     private static final Path SYNC = Path.of(
             "src/main/java/com/beipuo/mekenergistics/network/packet/InterfaceConfigSyncPacket.java");
     private static final Path REQUEST = Path.of(
             "src/main/java/com/beipuo/mekenergistics/network/packet/RequestInterfaceConfigPacket.java");
     private static final Path NETWORK = Path.of(
             "src/main/java/com/beipuo/mekenergistics/network/ModNetwork.java");
-    private static final Path FACTORY_SUPPORT = Path.of(
-            "src/main/java/com/beipuo/mekenergistics/blockentity/support/MeFactoryAeSupport.java");
     private static final Path FACTORY_MACHINE = Path.of(
             "src/main/java/com/beipuo/mekenergistics/blockentity/api/MeFactoryAeMachine.java");
 
     @Test
     void interfaceInventoryIsPersistedAndProcessedBeforeRestocking() throws IOException {
-        String support = Files.readString(SUPPORT);
+        String stock = Files.readString(STOCK);
 
-        assertTrue(support.contains("private final MeInterfaceInventory interfaceInventory;"));
-        assertTrue(support.contains("drainInterfaceInventoryToMachine"));
-        assertTrue(support.contains("restockInterfaceInventory"));
-        assertTrue(support.contains("this.interfaceInventory.save(tag, registries);"));
-        assertTrue(support.contains("this.interfaceInventory.load(tag, registries);"));
-        assertTrue(support.contains("configured.amount() - current"));
-        assertTrue(support.contains("layout.routeInterface(key, extracted)"));
-        assertTrue(support.contains("layout.maxAcceptedInterfaceAmount(key, requested)"));
-        assertTrue(support.contains("flushInterfaceRecovery()"));
+        assertTrue(stock.contains("private final MeInterfaceInventory inventory;"));
+        assertTrue(stock.contains("this.inventory.save(tag, registries);"));
+        assertTrue(stock.contains("this.inventory.load(tag, registries);"));
+        assertTrue(stock.contains("layout.supply(key, extracted, configured.amount(), beside, Action.EXECUTE)"));
+        assertTrue(stock.contains("layout.supply(key, stocked.amount(), configured.amount(), beside, Action.SIMULATE)"));
+        int flush = stock.indexOf("flushRecovery(network)");
+        int move = stock.indexOf("moveToMachine(slot, network, layout, supplying, beside)");
+        int restock = stock.indexOf("restock(slot, grid, network, supplying)");
+        assertTrue(flush >= 0 && flush < move && move < restock, "flush, then feed the machine, then restock");
     }
 
     @Test
     void changedOrClearedColumnsReturnOldStockToTheNetwork() throws IOException {
-        String support = Files.readString(SUPPORT);
+        String stock = Files.readString(STOCK);
 
-        assertTrue(support.contains("configured == null || !configured.what().equals(key)"));
-        assertTrue(support.contains("stocked != null && !stocked.what().equals(key)"));
-        assertTrue(support.contains("refundToNetworkOrBuffer(stocked.what(), removed);"));
+        assertTrue(stock.contains("configured == null || !configured.what().equals(key)"));
+        assertTrue(stock.contains("stocked != null && !stocked.what().equals(key)"));
+        assertTrue(stock.contains("returnToNetwork(stocked.what(), removed, network);"));
     }
 
     @Test
@@ -58,30 +58,33 @@ class MeInterfaceFlowContractTest {
     }
 
     @Test
-    void factoriesProcessAndSynchronizeInterfaceMode() throws IOException {
-        String support = Files.readString(FACTORY_SUPPORT);
+    void factoriesSynchronizeTheMachineMode() throws IOException {
         String machine = Files.readString(FACTORY_MACHINE);
 
-        assertTrue(support.contains("isInterfaceMode()"));
-        assertTrue(support.contains("processInterfaceMode"));
-        assertTrue(support.contains("hasInterfaceWork"));
-        assertTrue(machine.contains("getAeSupport()::isInterfaceMode"));
-        assertTrue(machine.contains("getAeSupport()::setClientInterfaceMode"));
+        assertTrue(machine.contains("getAeSupport()::machineModeId"));
+        assertTrue(machine.contains("getAeSupport()::setClientMachineMode"));
     }
 
     @Test
-    void recipeAndFactoryMachineTicksDoNotRunInterfaceIo() throws IOException {
-        String recipe = Files.readString(Path.of(
-                "src/main/java/com/beipuo/mekenergistics/blockentity/support/MeRecipeMachineAeSupport.java"));
-        String factory = Files.readString(Path.of(
-                "src/main/java/com/beipuo/mekenergistics/blockentity/support/MeFactoryAeSupport.java"));
-        assertTrue(recipe.contains("isInterfaceMode"));
-        assertTrue(recipe.contains("processInterfaceMode"));
-        assertTrue(recipe.contains("processPatternIo"));
-        assertTrue(recipe.contains("processAeOutputWork"));
-        assertTrue(factory.contains("isInterfaceMode"));
-        assertTrue(factory.contains("processInterfaceMode"));
-        assertTrue(factory.contains("processAeOutputWork"));
+    void onlyTheAeTickRunsInterfaceIo() throws IOException {
+        String support = Files.readString(SUPPORT);
+        String machineTick = body(support, "boolean processPatternModeTick(");
+        String aeTick = body(support, "boolean processOutputTick(");
+
+        assertTrue(machineTick.contains("isInterfaceMode()"));
+        assertFalse(machineTick.contains("processInterfaceMode"));
+        assertTrue(aeTick.contains("changed = processInterfaceMode();"));
+        for (String family : new String[] {"MeRecipeMachineAeSupport", "MeFactoryAeSupport"}) {
+            String source = Files.readString(SUPPORT.resolveSibling(family + ".java"));
+            assertTrue(source.contains("return processPatternModeTick("), family);
+            assertTrue(source.contains("return processOutputTick("), family);
+        }
+    }
+
+    private static String body(String source, String signature) {
+        int start = source.indexOf(signature);
+        assertTrue(start >= 0, signature);
+        return source.substring(start, source.indexOf("\n    }\n", start));
     }
 
     @Test
@@ -98,11 +101,10 @@ class MeInterfaceFlowContractTest {
 
     @Test
     void partialRecoveryFlushesPersistTheReducedBuffer() throws IOException {
-        String support = Files.readString(SUPPORT);
+        String flush = body(Files.readString(STOCK), "private boolean flushRecovery(");
 
-        assertTrue(support.contains("changed = true;"));
-        assertTrue(support.contains("this.owner.saveChanges()"));
-        assertTrue(support.contains("flushInterfaceRecovery()"));
+        assertTrue(flush.contains("entry.amount() - inserted"));
+        assertTrue(flush.contains("this.onChange.run();"));
     }
 
     @Test

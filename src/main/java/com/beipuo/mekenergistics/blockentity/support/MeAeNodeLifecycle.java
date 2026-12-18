@@ -7,6 +7,7 @@ import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.networking.crafting.ICraftingProvider;
+import appeng.api.networking.crafting.ICraftingRequester;
 import appeng.api.networking.ticking.IGridTickable;
 import com.beipuo.mekenergistics.blockentity.api.MePatternIoOwner;
 import java.util.HashMap;
@@ -30,6 +31,7 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
     private final TileEntityMekanism ownerTile;
     private final Supplier<IGridTickable> tickerFactory;
     private final Runnable rebuildPatternCache;
+    private final ICraftingRequester requester;
 
     private IManagedGridNode mainNode;
     private NodeState nodeState = NodeState.NEW;
@@ -38,11 +40,12 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
     private final Map<BlockPos, IManagedGridNode> largeMachinePortNodes = new HashMap<>();
 
     MeAeNodeLifecycle(O owner, TileEntityMekanism ownerTile, Supplier<IGridTickable> tickerFactory,
-            Runnable rebuildPatternCache) {
+            Runnable rebuildPatternCache, ICraftingRequester requester) {
         this.owner = owner;
         this.ownerTile = ownerTile;
         this.tickerFactory = tickerFactory;
         this.rebuildPatternCache = rebuildPatternCache;
+        this.requester = requester;
         this.mainNode = createManagedNode();
     }
 
@@ -51,6 +54,7 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
                 .setTagName(TAG_NODE)
                 .setFlags(GridFlags.REQUIRE_CHANNEL)
                 .addService(ICraftingProvider.class, this.owner)
+                .addService(ICraftingRequester.class, this.requester)
                 .addService(IGridTickable.class, this.tickerFactory.get());
         if (this.retainedNodeData != null) {
             node.loadFromNBT(this.retainedNodeData);

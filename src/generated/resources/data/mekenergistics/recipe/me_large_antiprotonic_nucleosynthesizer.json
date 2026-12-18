@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_large_antiprotonic_nucleosynthesizer"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "mekmm:large_antiprotonic_nucleosynthesizer"

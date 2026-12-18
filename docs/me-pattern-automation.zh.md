@@ -1,6 +1,6 @@
 # ME 样板自动化接口（API v1）
 
-Mek Energistics 提供的稳定 SPI。第三方 Mekanism 机器实现它之后，可以**直接使用 ME 样板供应器 / 被动合成 / 输出接口升级**，不需要再做一套 ME 方块变体，也不需要在接口签名里引用 AE2 类型。
+Mek Energistics 提供的稳定 SPI。第三方 Mekanism 机器实现它之后，可以**直接使用 ME 样板供应器 / 被动合成 / 供料接口升级**，不需要再做一套 ME 方块变体，也不需要在接口签名里引用 AE2 类型。
 
 公开类型：
 
@@ -17,7 +17,7 @@ Mek Energistics 提供的稳定 SPI。第三方 Mekanism 机器实现它之后�
 
 实现接口并注册方块后，Mek Energistics 负责：
 
-- 给机器加上 ME 样板供应器、被动合成、输出接口三张卡
+- 给机器加上 ME 样板供应器、被动合成、供料接口三张卡
 - 在 `TileEntityMekanism` 构造时给支持的机器挂上样板槽（子类覆盖 `getInitialInventory` 仍然生效）
 - 通过 `AECapabilities.IN_WORLD_GRID_NODE_HOST` 让 AE 线缆发现主机（NeoForge AE2 不会靠 `instanceof IInWorldGridNodeHost`）
 - 按你声明的物品 / 流体 / 化学品槽编码样板、推入原料、产物回网

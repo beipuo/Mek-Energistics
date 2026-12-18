@@ -20,15 +20,9 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code MekanismMachineProvider.registerMachine} ends in a fallback that builds the generic
- * {@code MeMekanismMachineBlockEntity}. No machine reaches it: every Mekanism machine either has an
- * explicit case or is caught by one of the two guards above it.
- *
- * <p>That is worth pinning rather than leaving as a comment. The fallback is 845 lines of code that
- * has never run, so it has never been exercised in game -- a change to {@code slotLayout()} or
- * {@code hasAdvancedChemicalInput()} that quietly makes it reachable would put an untested code path
- * into production. If this test fails, either restore the invariant or deliberately decide the
- * fallback is now live and test it properly.
+ * {@code MekanismMachineProvider.registerMachine} rejects machines it has no block entity for, which
+ * would stop the game at startup. Every Mekanism machine must therefore have an explicit case or be
+ * caught by one of the two guards in front of the rejection.
  */
 class MekanismMachineFallbackTest {
 
@@ -48,7 +42,7 @@ class MekanismMachineFallbackTest {
             unhandled.add(machine.name());
         }
         assertEquals(List.of(), unhandled,
-                "These machines now fall through to MeMekanismMachineBlockEntity, which has never run");
+                "These machines have no block entity");
     }
 
     /** The two guards standing in front of the fallback, mirrored from the provider. */

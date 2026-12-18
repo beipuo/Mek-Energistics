@@ -6,18 +6,22 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.IActionSource;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.upgrade.MeMachineMode;
+import com.beipuo.mekenergistics.blockentity.support.io.MeInfusionModePolicy;
+import com.beipuo.mekenergistics.upgrade.MePassiveOrder;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import mekanism.api.IContentsListener;
 import mekanism.api.recipes.MekanismRecipe;
 import mekanism.api.recipes.cache.CachedRecipe;
 import mekanism.common.capabilities.energy.MachineEnergyContainer;
+import mekanism.common.content.blocktype.FactoryType;
 import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.inventory.container.sync.SyncableBoolean;
 import mekanism.common.inventory.container.sync.SyncableInt;
 import mekanism.common.inventory.container.sync.SyncableLong;
 import mekanism.common.tile.base.TileEntityMekanism;
+import mekanism.common.tile.factory.TileEntityFactory;
+import mekanism.common.tile.machine.TileEntityMetallurgicInfuser;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 
@@ -28,67 +32,40 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
     }
 
     public void addAeTrackers(MekanismContainer container, Supplier<AeOutputMode> outputModeSupplier,
-            Consumer<AeOutputMode> outputModeSetter, boolean trackSmartPatternMultiplication) {
-        container.track(SyncableBoolean.create(this.owner::hasPassiveCraftingUpgrade,
-                this::setClientPassiveCraftingEnabled));
-        container.track(SyncableBoolean.create(this::isInterfaceMode, this::setClientInterfaceMode));
+            Consumer<AeOutputMode> outputModeSetter) {
+        container.track(SyncableInt.create(this.owner::getPassiveCraftingCards, this::setClientPassiveCraftingCards));
+        container.track(SyncableInt.create(this::machineModeId, this::setClientMachineMode));
         container.track(SyncableInt.create(() -> outputModeSupplier.get().ordinal(), mode -> outputModeSetter.accept(AeOutputMode.byId(mode))));
-        if (trackSmartPatternMultiplication) {
-            container.track(SyncableBoolean.create(this.owner::isSmartPatternMultiplicationEnabled, this.owner::setSmartPatternMultiplicationEnabled));
-        }
+        container.track(SyncableBoolean.create(this.owner::isSmartPatternMultiplicationEnabled, this.owner::setSmartPatternMultiplicationEnabled));
         container.track(SyncableBoolean.create(this::isVisibleInPatternAccessTerminal, this::setVisibleInPatternAccessTerminal));
         container.track(SyncableInt.create(() -> getPassiveCraftingSettings().intervalTicks(), value -> getPassiveCraftingSettings().set(value, getPassiveCraftingSettings().multiplier())));
         container.track(SyncableLong.create(() -> getPassiveCraftingSettings().multiplier(), value -> getPassiveCraftingSettings().set(getPassiveCraftingSettings().intervalTicks(), value)));
+        container.track(SyncableLong.create(() -> getPassiveCraftingSettings().stockLow(), value -> getPassiveCraftingSettings().setStockTarget(value, getPassiveCraftingSettings().stockHigh())));
+        container.track(SyncableLong.create(() -> getPassiveCraftingSettings().stockHigh(), value -> getPassiveCraftingSettings().setStockTarget(getPassiveCraftingSettings().stockLow(), value)));
+        container.track(SyncableLong.create(() -> getPassiveCraftingSettings().reserve(), value -> getPassiveCraftingSettings().setReserve(value)));
+        container.track(SyncableInt.create(() -> getPassiveCraftingSettings().order().ordinal(), value -> getPassiveCraftingSettings().setOrder(MePassiveOrder.byId(value))));
     }
 
     /** Drains declared outputs before allowing another smart batch into the machine. */
     public boolean processPatternIo(AeOutputMode mode, boolean sendUpdatePacket) {
-        if (isInterfaceMode()) {
-            wakeAeTickerIfIdle();
-            return sendUpdatePacket;
-        }
-        boolean drained = drainPatternOutputs(mode);
-        if (drained) {
-            this.smartPatternMultiplication.wake();
-        }
-        boolean changed = drained || sendUpdatePacket;
-        if (!hasPatternOutputBacklog(mode)) {
-            if (this.owner.hasPassiveCraftingUpgrade()) {
-                setSmartPatternMultiplicationEnabled(false);
-                changed |= processSmartPatternViaAdapter();
-                if (!this.smartPatternMultiplication.hasPendingWork()) {
-                    changed |= processPassiveCrafting(true);
-                }
-            } else {
-                changed |= processSmartPatternViaAdapter();
-            }
-        }
-        return changed;
+        return processPatternModeTick(this.owner, mode, sendUpdatePacket);
     }
 
     @Override
     protected boolean hasAeOutputWork() {
-        if (isInterfaceMode()) {
-            return hasInterfaceWork();
-        }
-        AeOutputMode mode = this.owner.getAeOutputMode();
-        if (hasPatternOutputBacklog(mode)) {
-            return true;
-        }
-        return this.smartPatternMultiplication.hasPendingWork();
+        return hasOutputTickWork(effectiveOutputMode());
     }
 
     @Override
     protected boolean processAeOutputWork() {
-        if (isInterfaceMode()) {
-            return processInterfaceMode();
-        }
-        AeOutputMode mode = this.owner.getAeOutputMode();
-        boolean changed = drainPatternOutputs(mode);
-        if (!hasPatternOutputBacklog(mode)) {
-            changed |= processSmartPatternViaAdapter();
-        }
-        return changed;
+        return processOutputTick(effectiveOutputMode());
+    }
+
+    @Override
+    protected AeOutputMode effectiveOutputMode() {
+        boolean infuser = this.ownerTile instanceof TileEntityMetallurgicInfuser
+                || this.ownerTile instanceof TileEntityFactory<?> factory && factory.getFactoryType() == FactoryType.INFUSING;
+        return infuser ? MeInfusionModePolicy.effectiveOutputMode(this.owner.getAeOutputMode()) : this.owner.getAeOutputMode();
     }
 
     @Override
@@ -146,7 +123,7 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
     }
 
     private static appeng.api.networking.IGrid recipeGrid(MeAeMachine machine) {
-        if (MeAeMachine.modeOf(machine).isOutputInterface()
+        if (MeAeMachine.modeOf(machine).isInterfaceOnly()
                 || machine instanceof com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine upgradeable
                 && upgradeable.isMeUpgradeTarget() && !upgradeable.isMeUpgradeActive()) {
             return null;
@@ -158,5 +135,4 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
         AbstractMeAeSupport<?> support = aeMachine.getRecipeAeSupport();
         return support.actionSource;
     }
-
 }

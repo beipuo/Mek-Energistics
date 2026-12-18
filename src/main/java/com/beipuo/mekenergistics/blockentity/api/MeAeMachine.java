@@ -114,7 +114,7 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
 
     @Override
     default boolean isVisibleInTerminal() {
-        if (MeAeMachine.modeOf(this).isOutputInterface()) {
+        if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
             return false;
         }
         return getRecipeAeSupport().isVisibleInPatternAccessTerminal();
@@ -133,23 +133,25 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
     }
 
     default boolean hasPassiveCraftingUpgrade() {
-        if (MeAeMachine.modeOf(this).isOutputInterface()) {
-            return false;
-        }
+        return getPassiveCraftingCards() > 0;
+    }
+
+    /** Installed passive crafting cards; 0 while nothing runs the machine's patterns. */
+    default int getPassiveCraftingCards() {
         TileEntityMekanism tile = getAeOwnerTile();
         if (tile.getLevel() != null && tile.getLevel().isClientSide()) {
-            Boolean synced = getRecipeAeSupport().getClientPassiveCraftingEnabled();
+            Integer synced = getRecipeAeSupport().getClientPassiveCraftingCards();
             if (synced != null) {
                 return synced;
             }
         }
-        if (this instanceof MeUpgradeStateOwner owner) {
+        if (this instanceof MeUpgradeStateOwner owner && !MeAeMachine.modeOf(this).isInterfaceOnly()) {
             MeUpgradeContainer container = owner.getMeUpgradeContainer();
             if (container != null) {
-                return container.isInstalled(MeUpgradeType.PASSIVE_CRAFTING);
+                return container.count(MeUpgradeType.PASSIVE_CRAFTING);
             }
         }
-        return false;
+        return 0;
     }
 
     default MePassiveCraftingSettings getPassiveCraftingSettings() {
@@ -168,7 +170,7 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
     }
 
     default List<IPatternDetails> getAvailablePatterns() {
-        if (MeAeMachine.modeOf(this).isOutputInterface()) {
+        if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
             return List.of();
         }
         return getRecipeAeSupport().getAvailablePatterns();
@@ -180,7 +182,7 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
 
     @Override
     default boolean pushPattern(IPatternDetails patternDetails, KeyCounter[] inputHolder) {
-        if (MeAeMachine.modeOf(this).isOutputInterface()) {
+        if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
             return false;
         }
         return getRecipeAeSupport().pushPatternWithAdapter(patternDetails, inputHolder);
@@ -188,7 +190,7 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
 
     @Override
     default long maxAcceptedPatternCopies(KeyCounter[] oneCraftInputs) {
-        if (MeAeMachine.modeOf(this).isOutputInterface()) {
+        if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
             return 0;
         }
         return getRecipeAeSupport().maxAcceptedCopies(oneCraftInputs);
@@ -196,7 +198,7 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
 
     @Override
     default boolean isBusy() {
-        if (MeAeMachine.modeOf(this).isOutputInterface()) {
+        if (MeAeMachine.modeOf(this).isInterfaceOnly()) {
             return true;
         }
         return getRecipeAeSupport().isPatternBusy();

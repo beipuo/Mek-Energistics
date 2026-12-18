@@ -1,11 +1,8 @@
 package com.beipuo.mekenergistics.blockentity.compat.mekmm.machine;
 
-import appeng.api.networking.crafting.ICraftingProvider;
-import appeng.api.networking.security.IActionHost;
 import appeng.api.util.AECableType;
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
-import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeSmartCableConnection;
+import com.beipuo.mekenergistics.blockentity.api.MeNativeRecipeMachine;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
 import com.beipuo.mekenergistics.blockentity.support.MeRecipeMachineAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
@@ -14,16 +11,13 @@ import com.jerry.mekmm.common.tile.machine.TileEntityReplicator;
 import mekanism.api.IContentsListener;
 import mekanism.common.capabilities.holder.chemical.IChemicalTankHolder;
 import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
-import mekanism.common.inventory.container.MekanismContainer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-public class MeReplicatorBlockEntity extends TileEntityReplicator implements ICraftingProvider, MeSmartCableConnection, IActionHost, MeAeMachine {
+public class MeReplicatorBlockEntity extends TileEntityReplicator implements MeNativeRecipeMachine {
     @Override
     public AECableType getCableConnectionType(Direction dir) {
         return AECableType.SMART;
@@ -74,10 +68,5 @@ public class MeReplicatorBlockEntity extends TileEntityReplicator implements ICr
     @Override public MeRecipeMachineAeSupport<?> getRecipeAeSupport() { return this.meSupport().aeSupport(); }
     @Override public AeOutputMode getAeOutputMode() { return this.meSupport().getAeOutputMode(); }
     @Override public void cycleAeOutputMode() { this.meSupport().cycleAeOutputMode(); }
-    @Override public void clearRemoved() { super.clearRemoved(); this.meSupport().clearRemoved(); }
-    @Override public void setRemoved() { this.meSupport().setRemoved(); super.setRemoved(); }
-    @Override public void onChunkUnloaded() { this.meSupport().onChunkUnloaded(); super.onChunkUnloaded(); }
-    @Override public void addContainerTrackers(MekanismContainer container) { super.addContainerTrackers(container); this.meSupport().addContainerTrackers(container); }
-    @Override public void saveAdditional(CompoundTag tag, HolderLookup.@NotNull Provider registries) { super.saveAdditional(tag, registries); this.meSupport().saveAdditional(tag, registries); }
-    @Override public void loadAdditional(CompoundTag tag, HolderLookup.@NotNull Provider registries) { super.loadAdditional(tag, registries); this.meSupport().loadAdditional(tag, registries); }
+    @Override public void restoreAeOutputMode(AeOutputMode mode) { meSupport().restoreAeOutputMode(mode); }
 }

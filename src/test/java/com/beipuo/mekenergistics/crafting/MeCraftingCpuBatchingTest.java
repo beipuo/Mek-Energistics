@@ -1,7 +1,7 @@
 package com.beipuo.mekenergistics.crafting;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -41,7 +41,7 @@ class MeCraftingCpuBatchingTest {
 
         boolean accepted = MeCraftingCpuBatching.pushPattern(
                 provider, new TestPattern(1, 1), new KeyCounter[] {new KeyCounter()},
-                null, null, null, null,
+                null, null, null,
                 (target, details, inputs) -> {
                     pushed.set(true);
                     return true;
@@ -73,15 +73,111 @@ class MeCraftingCpuBatchingTest {
     }
 
     @Test
-    void scalesInputMultipliersAndOutputsWithoutChangingPatternIdentity() {
-        TestPattern pattern = new TestPattern(2, 3);
-        MeCraftingCpuBatching.ScaledPatternDetails scaled =
-                new MeCraftingCpuBatching.ScaledPatternDetails(pattern, 5);
+    void extractsEveryCopyTheCpuHoldsInOnePass() {
+        FakeKey input = new FakeKey("raw");
+        FakeKey output = new FakeKey("product");
+        ListCraftingInventory inventory = inventoryWith(input, 23);
+        KeyCounter[] base = {counter(input, 4)};
 
-        assertSame(pattern.getDefinition(), scaled.getDefinition());
-        assertEquals(5, scaled.getInputs()[0].getMultiplier());
-        assertEquals(15, scaled.getOutputs().get(0).amount());
-        assertSame(pattern.getInputs()[0].getPossibleInputs()[0], scaled.getInputs()[0].getPossibleInputs()[0]);
+        // 9 further crafts remain, but the CPU only holds inputs for 5 of them.
+        MeCraftingCpuBatching.Batch batch = MeCraftingCpuBatching.prepareBatch(
+                new SubstitutionPattern(output, 3, new GenericStack(input, 2)), base, inventory,
+                new FakeTaskProgress(10), new FakeEnergyService(1_000), 1);
+
+        assertEquals(5, batch.extraCopies());
+        assertEquals(24, base[0].get(input));
+        assertEquals(3, inventory.list.get(input));
+        assertEquals(15, batch.outputs().get(output));
+    }
+
+    @Test
+    void neverMixesSubstitutesInOneLane() {
+        FakeKey oak = new FakeKey("oak");
+        FakeKey birch = new FakeKey("birch");
+        ListCraftingInventory inventory = inventoryWith(oak, 6);
+        inventory.insert(birch, 100, Actionable.MODULATE);
+        KeyCounter[] base = {counter(oak, 2)};
+
+        MeCraftingCpuBatching.Batch batch = MeCraftingCpuBatching.prepareBatch(
+                new SubstitutionPattern(new FakeKey("sticks"), 1, new GenericStack(oak, 1), new GenericStack(birch, 1)),
+                base, inventory, new FakeTaskProgress(50), new FakeEnergyService(1_000), 1);
+
+        assertEquals(3, batch.extraCopies());
+        assertEquals(1, base[0].size());
+        assertEquals(100, inventory.list.get(birch));
+    }
+
+    @Test
+    void leavesPushesAloneThatAnotherAddonAlreadyBatched() {
+        FakeKey input = new FakeKey("raw");
+        ListCraftingInventory inventory = inventoryWith(input, 100);
+
+        assertNull(MeCraftingCpuBatching.prepareBatch(
+                new SubstitutionPattern(new FakeKey("product"), 1, new GenericStack(input, 1)),
+                new KeyCounter[] {counter(input, 8)}, inventory, new FakeTaskProgress(50),
+                new FakeEnergyService(1_000), 1));
+        assertEquals(100, inventory.list.get(input));
+    }
+
+    @Test
+    void storedPowerLimitsTheBatchAndKeepsTheBaseCraftPayable() {
+        FakeKey input = new FakeKey("raw");
+        ListCraftingInventory inventory = inventoryWith(input, 100);
+        KeyCounter[] base = {counter(input, 2)};
+
+        MeCraftingCpuBatching.Batch batch = MeCraftingCpuBatching.prepareBatch(
+                new SubstitutionPattern(new FakeKey("product"), 1, new GenericStack(input, 1)),
+                base, inventory, new FakeTaskProgress(50), new FakeEnergyService(20), 5);
+
+        assertEquals(3, batch.extraCopies());
+        assertEquals(8, base[0].get(input));
+        assertEquals(94, inventory.list.get(input));
+    }
+
+    private static ListCraftingInventory inventoryWith(AEKey key, long amount) {
+        ListCraftingInventory inventory = new ListCraftingInventory(changed -> {
+        });
+        inventory.insert(key, amount, Actionable.MODULATE);
+        return inventory;
+    }
+
+    /** One input slot with multiplier 2 and the given substitutes. */
+    private record SubstitutionPattern(AEKey output, long outputAmount, GenericStack... substitutes)
+            implements IPatternDetails {
+        @Override
+        public appeng.api.stacks.AEItemKey getDefinition() {
+            return null;
+        }
+
+        @Override
+        public IInput[] getInputs() {
+            return new IInput[] {new IInput() {
+                @Override
+                public GenericStack[] getPossibleInputs() {
+                    return substitutes;
+                }
+
+                @Override
+                public long getMultiplier() {
+                    return 2;
+                }
+
+                @Override
+                public boolean isValid(AEKey input, Level level) {
+                    return true;
+                }
+
+                @Override
+                public AEKey getRemainingKey(AEKey template) {
+                    return null;
+                }
+            }};
+        }
+
+        @Override
+        public List<GenericStack> getOutputs() {
+            return List.of(new GenericStack(output, outputAmount));
+        }
     }
 
     @Test

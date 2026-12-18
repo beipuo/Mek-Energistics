@@ -44,12 +44,13 @@ public interface MeUpgradeableMachine extends MeAeMachine, MeSmartCableConnectio
 
     @Override
     default Component getPatternTerminalDisplayName() {
-        MeUpgradeMachineProfile<?> profile = getMeUpgradeProfile();
-        if (profile == null) {
-            return meUpgradeTile().getBlockState().getBlock().getName();
-        }
         String customName = getCustomPatternTerminalName();
-        return customName.isBlank() ? profileTerminalName(profile) : Component.literal(customName);
+        if (!customName.isBlank()) {
+            return Component.literal(customName);
+        }
+        // ME blocks extend upgradeable third-party tiles and have no upgrade profile themselves.
+        MeUpgradeMachineProfile<?> profile = getMeUpgradeProfile();
+        return profile == null ? meUpgradeTile().getBlockState().getBlock().getName() : profileTerminalName(profile);
     }
 
     private TileEntityMekanism meUpgradeTile() {

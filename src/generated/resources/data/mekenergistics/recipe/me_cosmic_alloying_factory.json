@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_cosmic_alloying_factory"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "emextras:cosmic_alloying_factory"

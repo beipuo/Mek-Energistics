@@ -2,6 +2,7 @@ package com.beipuo.mekenergistics.mixin;
 
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
+import com.beipuo.mekenergistics.blockentity.api.MePatternIoVariant;
 import com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
 import com.beipuo.mekenergistics.blockentity.support.io.MeMachineIoAdapter;
@@ -10,6 +11,7 @@ import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineCatalog;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeContainer;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeMachineProfile;
+import com.beipuo.mekenergistics.upgrade.MeUpgradeProfileCache;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeRecipeMachineRuntime;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwner;
 import com.jerry.meklm.common.tile.machine.TileEntityLargeAntiprotonicNucleosynthesizer;
@@ -38,13 +40,12 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = {TileEntityLargeRotaryCondensentrator.class, TileEntityLargeSolarNeutronActivator.class,
         TileEntityLargeElectrolyticSeparator.class, TileEntityLargeChemicalInfuser.class,
         TileEntityLargeAntiprotonicNucleosynthesizer.class}, remap = false)
-public abstract class MeklmLargeRecipeMachineMeUpgradeMixin implements MeUpgradeableMachine, MeUpgradeStateOwner, IBlockEntityExtension {
+public abstract class MeklmLargeRecipeMachineMeUpgradeMixin implements MeUpgradeableMachine, MeUpgradeStateOwner, MePatternIoVariant, IBlockEntityExtension {
     @Unique private MeUpgradeRecipeMachineRuntime mekenergistics$runtime;
 
     @Unique private TileEntityMekanism mekenergistics$tile() { return (TileEntityMekanism) (Object) this; }
@@ -87,8 +88,21 @@ public abstract class MeklmLargeRecipeMachineMeUpgradeMixin implements MeUpgrade
         }).orElse(null);
     }
 
+    /** Memoized upgrade profile; deliberately no initializer (see MeUpgradeProfileCache). */
+    @Unique
+    private MeUpgradeProfileCache mekenergistics$profileCache;
+
     @Override
     public MeUpgradeMachineProfile<?> getMeUpgradeProfile() {
+        if (this.mekenergistics$profileCache == null) {
+            this.mekenergistics$profileCache = new MeUpgradeProfileCache();
+        }
+        return this.mekenergistics$profileCache.get(
+                mekenergistics$tile(), this::mekenergistics$createProfile, true);
+    }
+
+    @Unique
+    private MeUpgradeMachineProfile<?> mekenergistics$createProfile() {
         MeMekanismMachine machine = mekenergistics$machine();
         if (machine == null) return null;
         return new MeUpgradeMachineProfile<>(candidate -> candidate == mekenergistics$tile(),
@@ -153,7 +167,7 @@ public abstract class MeklmLargeRecipeMachineMeUpgradeMixin implements MeUpgrade
         };
     }
 
-    @Override public boolean isMeUpgradeTarget() { return mekenergistics$machine() != null; }
+    @Override public boolean isMeUpgradeTarget() { return getMeUpgradeProfile() != null; }
     @Override public boolean isMeUpgradeActive() { return mekenergistics$runtime().active(isMeUpgradeTarget()); }
     @Override public AbstractMeAeSupport<?> getRecipeAeSupport() { return mekenergistics$runtime().support(); }
     @Override public MeInputLayout getPatternInputLayout() { return mekenergistics$inputs(mekenergistics$machine()); }
@@ -178,12 +192,9 @@ public abstract class MeklmLargeRecipeMachineMeUpgradeMixin implements MeUpgrade
     @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/NucleosynthesizingRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
     private void mekenergistics$wrapNucleosynthesizer(NucleosynthesizingRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<NucleosynthesizingRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
 
-    @Inject(method = "nextMode", at = @At("RETURN"), require = 0)
-    private void mekenergistics$refreshRotaryPatternIo(CallbackInfo ci) {
-        if (mekenergistics$tile() instanceof TileEntityLargeRotaryCondensentrator
-                && this.mekenergistics$runtime != null) {
-            this.mekenergistics$runtime.support().invalidatePatternIoCache();
-        }
+    @Override
+    public Object getPatternIoVariant() {
+        return mekenergistics$tile() instanceof TileEntityLargeRotaryCondensentrator rotary ? rotary.getMode() : null;
     }
 
     @Unique

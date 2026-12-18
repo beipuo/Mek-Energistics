@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_creative_injecting_factory"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "evolvedmekanism:creative_injecting_factory"

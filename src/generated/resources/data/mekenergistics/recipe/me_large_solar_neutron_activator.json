@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_large_solar_neutron_activator"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "mekmm:large_solar_neutron_activator"

@@ -87,6 +87,7 @@ public abstract class TileEntityElectricMachineMeUpgradeMixin implements MeUpgra
         TileEntityElectricMachine tile = (TileEntityElectricMachine) (Object) this;
         tile.setChanged();
         mekenergistics$invalidateCapabilities();
+        getRecipeAeSupport().onUpgradesChanged();
     }
 
     @Unique
@@ -267,7 +268,7 @@ public abstract class TileEntityElectricMachineMeUpgradeMixin implements MeUpgra
                         mekenergistics$runtimeState().acceptClientActive(active);
                     }));
             mekenergistics$support().addAeTrackers(container, this::getAeOutputMode,
-                    mode -> this.mekenergistics$aeOutputMode = mode, true);
+                    mode -> this.mekenergistics$aeOutputMode = mode);
         }
     }
 

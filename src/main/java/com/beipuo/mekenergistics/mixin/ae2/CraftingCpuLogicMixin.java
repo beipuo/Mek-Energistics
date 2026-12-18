@@ -33,21 +33,16 @@ public abstract class CraftingCpuLogicMixin {
     @Unique
     private IEnergyService mekenergistics$batchEnergyService;
 
-    @Unique
-    private Level mekenergistics$batchLevel;
-
     @Inject(method = "executeCrafting", at = @At("HEAD"))
     private void mekenergistics$beginBatchContext(int maxPatterns, CraftingService craftingService,
             IEnergyService energyService, Level level, CallbackInfoReturnable<Integer> cir) {
         this.mekenergistics$batchEnergyService = energyService;
-        this.mekenergistics$batchLevel = level;
     }
 
     @Inject(method = "executeCrafting", at = @At("RETURN"))
     private void mekenergistics$endBatchContext(int maxPatterns, CraftingService craftingService,
             IEnergyService energyService, Level level, CallbackInfoReturnable<Integer> cir) {
         this.mekenergistics$batchEnergyService = null;
-        this.mekenergistics$batchLevel = null;
     }
 
     @WrapOperation(
@@ -61,12 +56,11 @@ public abstract class CraftingCpuLogicMixin {
             return original.call(provider, details, inputs);
         }
         IEnergyService energyService = this.mekenergistics$batchEnergyService;
-        Level level = this.mekenergistics$batchLevel;
-        if (energyService == null || level == null) {
+        if (energyService == null) {
             return original.call(provider, details, inputs);
         }
         return MeCraftingCpuBatching.pushPattern(
-                provider, details, inputs, this.inventory, this.job, energyService, level,
+                provider, details, inputs, this.inventory, this.job, energyService,
                 (target, pattern, batch) -> original.call(target, pattern, batch));
     }
 }

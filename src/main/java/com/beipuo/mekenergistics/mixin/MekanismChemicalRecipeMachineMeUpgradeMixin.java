@@ -2,6 +2,7 @@ package com.beipuo.mekenergistics.mixin;
 
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
+import com.beipuo.mekenergistics.blockentity.api.MePatternIoVariant;
 import com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
@@ -53,7 +54,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value = {TileEntityAntiprotonicNucleosynthesizer.class, TileEntityChemicalCrystallizer.class,
@@ -63,7 +63,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
         TileEntityNutritionalLiquifier.class, TileEntityPaintingMachine.class, TileEntityPigmentExtractor.class,
         TileEntityPigmentMixer.class, TileEntityPressurizedReactionChamber.class,
         TileEntityRotaryCondensentrator.class, TileEntitySolarNeutronActivator.class}, remap = false)
-public abstract class MekanismChemicalRecipeMachineMeUpgradeMixin implements MeUpgradeableMachine, MeUpgradeStateOwner, IBlockEntityExtension {
+public abstract class MekanismChemicalRecipeMachineMeUpgradeMixin implements MeUpgradeableMachine, MeUpgradeStateOwner, MePatternIoVariant, IBlockEntityExtension {
     @Unique private MeUpgradeRecipeMachineRuntime mekenergistics$runtime;
 
     @Unique private TileEntityMekanism mekenergistics$tile() { return (TileEntityMekanism) (Object) this; }
@@ -161,11 +161,9 @@ public abstract class MekanismChemicalRecipeMachineMeUpgradeMixin implements MeU
     @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/RotaryRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
     private void mekenergistics$wrapRotary(RotaryRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<RotaryRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
 
-    @Inject(method = "nextMode", at = @At("RETURN"), require = 0)
-    private void mekenergistics$refreshRotaryPatternIo(CallbackInfo ci) {
-        if (mekenergistics$tile() instanceof TileEntityRotaryCondensentrator && this.mekenergistics$runtime != null) {
-            this.mekenergistics$runtime.support().invalidatePatternIoCache();
-        }
+    @Override
+    public Object getPatternIoVariant() {
+        return mekenergistics$tile() instanceof TileEntityRotaryCondensentrator rotary ? rotary.getMode() : null;
     }
 
     @Unique

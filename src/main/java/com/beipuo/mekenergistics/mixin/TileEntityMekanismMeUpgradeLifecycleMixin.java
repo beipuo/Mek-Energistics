@@ -1,6 +1,8 @@
 package com.beipuo.mekenergistics.mixin;
 
+import com.beipuo.mekenergistics.blockentity.support.MePatternSlotTransfer;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
+import com.beipuo.mekenergistics.blockentity.api.MeNativeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.block.MeMekanismMachineBlock;
 import com.beipuo.mekenergistics.upgrade.MePatternAutomationRuntimeHolder;
@@ -83,6 +85,9 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
         if ((Object) this instanceof MeUpgradeableMachine machine) {
             machine.destroyMeNode();
         }
+        if ((Object) this instanceof MeNativeMachine machine) {
+            machine.detachNativeMeNode();
+        }
         MePatternAutomationRuntimes.forget((TileEntityMekanism) (Object) this);
     }
 
@@ -91,6 +96,9 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
         if ((Object) this instanceof MeUpgradeableMachine machine) {
             machine.addMeTrackers(container);
         }
+        if ((Object) this instanceof MeNativeMachine machine) {
+            machine.trackNativeMeState(container);
+        }
     }
 
     @Inject(method = "saveAdditional", at = @At("RETURN"))
@@ -98,6 +106,11 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
         if ((Object) this instanceof MeUpgradeableMachine machine) {
             machine.saveMeState(tag, registries);
         }
+        // Last: the base class of an ME block may hold an idle upgrade runtime using the same tags.
+        if ((Object) this instanceof MeNativeMachine machine) {
+            machine.saveNativeMeState(tag, registries);
+        }
+        MePatternSlotTransfer.limitContainerList((TileEntityMekanism) (Object) this, tag, registries);
     }
 
     @Inject(method = "loadAdditional", at = @At("RETURN"))
@@ -107,6 +120,9 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
             if (machine instanceof MeUpgradeStateOwner owner) {
                 owner.getMeUpgradeContainer().migrateToNativeComponent();
             }
+        }
+        if ((Object) this instanceof MeNativeMachine machine) {
+            machine.loadNativeMeState(tag, registries);
         }
     }
 }

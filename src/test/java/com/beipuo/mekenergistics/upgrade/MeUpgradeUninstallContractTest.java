@@ -89,9 +89,12 @@ class MeUpgradeUninstallContractTest {
     void recoveryBufferBlocksInterfaceRemoval() throws IOException {
         String support = Files.readString(Path.of(
                 "src/main/java/com/beipuo/mekenergistics/blockentity/support/AbstractMeAeSupport.java"));
+        String stock = Files.readString(Path.of(
+                "src/main/java/com/beipuo/mekenergistics/blockentity/support/MeInterfaceStock.java"));
         String owner = Files.readString(Path.of(
                 "src/main/java/com/beipuo/mekenergistics/upgrade/MeUpgradeStateOwner.java"));
-        assertTrue(support.contains("return this.interfaceInventory.isEmpty() && !hasInterfaceRecovery();"));
+        assertTrue(support.contains("return this.interfaceStock.isEmpty();"));
+        assertTrue(stock.contains("return this.inventory.isEmpty() && !hasRecovery();"));
         assertTrue(owner.contains("machine.getRecipeAeSupport().canRemoveInterfaceUpgrade()"));
     }
 
@@ -102,6 +105,6 @@ class MeUpgradeUninstallContractTest {
 
         assertTrue(ownerSupport.contains("private final Supplier<Boolean> interfaceInventoryEmpty;"));
         assertTrue(ownerSupport.contains("return Boolean.TRUE.equals(this.interfaceInventoryEmpty.get());"));
-        assertTrue(runtime.contains("return MeUpgradeRecipeMachineRuntime.this.support.canRemoveInterfaceUpgrade();"));
+        assertTrue(runtime.contains("return MeUpgradeRecipeMachineRuntime.this.machine.getRecipeAeSupport().canRemoveInterfaceUpgrade();"));
     }
 }

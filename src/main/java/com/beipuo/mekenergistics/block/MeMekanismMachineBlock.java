@@ -1,7 +1,6 @@
 package com.beipuo.mekenergistics.block;
 
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
 import com.beipuo.mekenergistics.blockentity.support.MeMemoryCardSettings;
 import com.beipuo.mekenergistics.blockentity.support.MeOwnerHelper;
 import com.beipuo.mekenergistics.blockentity.support.MePatternSlotTransfer;
@@ -352,12 +351,42 @@ public class MeMekanismMachineBlock extends Block implements IHasDescription, IT
         if (!level.isClientSide && placer instanceof ServerPlayer player) {
             if (tile instanceof MeAeMachine machineBlockEntity) {
                 machineBlockEntity.setOwner(player);
-            } else if (tile instanceof MeFactoryAeMachine machineBlockEntity) {
-                machineBlockEntity.setOwner(player);
             } else if (tile instanceof TileEntityMekanism mekanismTile) {
                 MeOwnerHelper.claimMekanismOwnerIfMissing(mekanismTile, player);
             }
         }
+    }
+
+    @Override
+    protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock,
+            BlockPos neighborPos, boolean isMoving) {
+        super.neighborChanged(state, level, pos, neighborBlock, neighborPos, isMoving);
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof TileEntityMekanism tile) {
+            tile.onNeighborChange(neighborBlock, neighborPos);
+        }
+    }
+
+    @Override
+    protected boolean hasAnalogOutputSignal(BlockState state) {
+        return Attribute.has(state, Attributes.AttributeComparator.class);
+    }
+
+    @Override
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof TileEntityMekanism tile && tile.supportsComparator()
+                ? tile.getCurrentRedstoneLevel() : 0;
+    }
+
+    @Override
+    protected float getDestroyProgress(BlockState state, Player player, BlockGetter getter, BlockPos pos) {
+        BlockEntity tile = getter.getBlockEntity(pos);
+        Level level = tile != null && tile.getLevel() != null ? tile.getLevel() : player.level();
+        if (!IBlockSecurityUtils.INSTANCE.canAccess(player, level, pos, state, tile)) {
+            return 0;
+        }
+        float progress = super.getDestroyProgress(state, player, getter, pos);
+        return tile instanceof ITileRadioactive radioactive && radioactive.getRadiationScale() > 0
+                ? progress / 5 : progress;
     }
 
     @Override
@@ -366,6 +395,10 @@ public class MeMekanismMachineBlock extends Block implements IHasDescription, IT
             AttributeHasBounding hasBounding = Attribute.get(state, AttributeHasBounding.class);
             if (hasBounding != null) {
                 hasBounding.removeBoundingBlocks(level, pos, state);
+            }
+            // Releases stored radioactive chemicals, which dropped items never carry.
+            if (level.getBlockEntity(pos) instanceof TileEntityUpdateable tile) {
+                tile.blockRemoved();
             }
         }
         super.onRemove(state, level, pos, newState, isMoving);

@@ -1,5 +1,10 @@
 package com.beipuo.mekenergistics.blockentity.support;
 
+import appeng.api.stacks.GenericStack;
+import com.beipuo.mekenergistics.upgrade.MeInterfaceConfig;
+import com.beipuo.mekenergistics.upgrade.MePassiveCraftingSettings;
+import com.beipuo.mekenergistics.upgrade.MePassiveOrder;
+import java.util.List;
 import mekanism.api.security.IBlockSecurityUtils;
 import appeng.api.ids.AEComponents;
 import appeng.api.implementations.items.IMemoryCard;
@@ -32,6 +37,14 @@ public final class MeMemoryCardSettings {
     static final String OUTPUT_MODE = "mekenergistics.output_mode";
     static final String TERMINAL_NAME = "mekenergistics.pattern_terminal_name";
     static final String TERMINAL_VISIBLE = "mekenergistics.pattern_terminal_visible";
+    static final String SMART_MULTIPLICATION = "mekenergistics.smart_multiplication";
+    static final String PASSIVE_INTERVAL = "mekenergistics.passive_interval";
+    static final String PASSIVE_MULTIPLIER = "mekenergistics.passive_multiplier";
+    static final String PASSIVE_STOCK_LOW = "mekenergistics.passive_stock_low";
+    static final String PASSIVE_STOCK_HIGH = "mekenergistics.passive_stock_high";
+    static final String PASSIVE_RESERVE = "mekenergistics.passive_reserve";
+    static final String PASSIVE_ORDER = "mekenergistics.passive_order";
+    static final String INTERFACE_AUTO_CRAFTING = "mekenergistics.interface_auto_crafting";
 
     private MeMemoryCardSettings() {
     }
@@ -72,16 +85,99 @@ public final class MeMemoryCardSettings {
     private static DataComponentMap exportSettings(PatternContainer patternContainer) {
         DataComponentMap.Builder builder = DataComponentMap.builder();
         builder.set(AEComponents.EXPORTED_SETTINGS_SOURCE, sourceName(patternContainer));
-        builder.set(AEComponents.EXPORTED_PATTERNS, toPatternContents(patternContainer.getTerminalPatternInventory()));
-        builder.set(AEComponents.EXPORTED_SETTINGS, exportMeSettings(patternContainer));
+        Map<String, String> settings = new HashMap<>(exportMeSettings(patternContainer));
+        AbstractMeAeSupport<?> support = supportOf(patternContainer);
+        if (support != null && support.isInterfaceMode()) {
+            // Without patterns the machine is always hidden; the card carries the player's own choice.
+            settings.put(TERMINAL_VISIBLE, Boolean.toString(support.isVisibleInPatternAccessTerminal()));
+            settings.put(INTERFACE_AUTO_CRAFTING, Boolean.toString(support.isInterfaceAutoCrafting()));
+            builder.set(AEComponents.EXPORTED_CONFIG_INV, support.getInterfaceConfig().toList());
+        }
+        if (support == null || !support.isInterfaceOnly()) {
+            builder.set(AEComponents.EXPORTED_PATTERNS, toPatternContents(patternContainer.getTerminalPatternInventory()));
+            if (support != null) {
+                putPatternModeSettings(settings, support, ((MeAeMachine) patternContainer).hasPassiveCraftingUpgrade());
+            }
+        }
+        builder.set(AEComponents.EXPORTED_SETTINGS, Map.copyOf(settings));
         return builder.build();
     }
 
     private static void importSettings(PatternContainer patternContainer, DataComponentMap input, Player player) {
-        importPatterns(patternContainer, input, player);
-        importMeSettings(patternContainer, input.get(AEComponents.EXPORTED_SETTINGS));
+        Map<String, String> settings = input.get(AEComponents.EXPORTED_SETTINGS);
+        AbstractMeAeSupport<?> support = supportOf(patternContainer);
+        List<GenericStack> interfaceConfig = input.get(AEComponents.EXPORTED_CONFIG_INV);
+        // Only what both machines have is copied: a card without patterns or without an interface
+        // configuration must not wipe those of this machine.
+        if ((support == null || !support.isInterfaceOnly()) && input.has(AEComponents.EXPORTED_PATTERNS)) {
+            importPatterns(patternContainer, input, player);
+            if (support != null && settings != null) {
+                applyPatternModeSettings(settings, support);
+            }
+        }
+        if (support != null && support.isInterfaceMode() && interfaceConfig != null) {
+            MeInterfaceConfig config = support.getInterfaceConfig();
+            for (int slot = 0; slot < config.size(); slot++) {
+                config.setStack(slot, slot < interfaceConfig.size() ? interfaceConfig.get(slot) : null);
+            }
+            Boolean autoCrafting = settings == null ? null : parseBoolean(settings.get(INTERFACE_AUTO_CRAFTING));
+            if (autoCrafting != null) {
+                support.setInterfaceAutoCrafting(autoCrafting);
+            }
+        }
+        importMeSettings(patternContainer, settings);
         if (patternContainer instanceof BlockEntity blockEntity) {
             blockEntity.setChanged();
+        }
+    }
+
+    private static AbstractMeAeSupport<?> supportOf(PatternContainer patternContainer) {
+        return patternContainer instanceof MeAeMachine machine ? machine.getRecipeAeSupport() : null;
+    }
+
+    private static void putPatternModeSettings(Map<String, String> settings, AbstractMeAeSupport<?> support,
+            boolean passiveCrafting) {
+        if (!passiveCrafting) {
+            // Passive crafting forces this switch off, so its state says nothing about the choice.
+            settings.put(SMART_MULTIPLICATION, Boolean.toString(support.isSmartPatternMultiplicationEnabled()));
+            return;
+        }
+        MePassiveCraftingSettings passive = support.getPassiveCraftingSettings();
+        settings.put(PASSIVE_INTERVAL, Integer.toString(passive.intervalTicks()));
+        settings.put(PASSIVE_MULTIPLIER, Long.toString(passive.multiplier()));
+        settings.put(PASSIVE_STOCK_LOW, Long.toString(passive.stockLow()));
+        settings.put(PASSIVE_STOCK_HIGH, Long.toString(passive.stockHigh()));
+        settings.put(PASSIVE_RESERVE, Long.toString(passive.reserve()));
+        settings.put(PASSIVE_ORDER, Integer.toString(passive.order().ordinal()));
+    }
+
+    private static void applyPatternModeSettings(Map<String, String> settings, AbstractMeAeSupport<?> support) {
+        Boolean smartMultiplication = parseBoolean(settings.get(SMART_MULTIPLICATION));
+        if (smartMultiplication != null) {
+            support.setSmartPatternMultiplicationEnabled(smartMultiplication);
+        }
+        MePassiveCraftingSettings passive = support.getPassiveCraftingSettings();
+        if (settings.containsKey(PASSIVE_INTERVAL) || settings.containsKey(PASSIVE_MULTIPLIER)) {
+            long interval = parseLong(settings.get(PASSIVE_INTERVAL), passive.intervalTicks());
+            support.setPassiveCraftingSettings((int) Math.clamp(interval, MePassiveCraftingSettings.MIN_INTERVAL_TICKS,
+                    MePassiveCraftingSettings.MAX_INTERVAL_TICKS),
+                    parseLong(settings.get(PASSIVE_MULTIPLIER), passive.multiplier()));
+        }
+        if (settings.containsKey(PASSIVE_STOCK_LOW) || settings.containsKey(PASSIVE_STOCK_HIGH)) {
+            support.setPassiveStockTarget(parseLong(settings.get(PASSIVE_STOCK_LOW), passive.stockLow()),
+                    parseLong(settings.get(PASSIVE_STOCK_HIGH), passive.stockHigh()));
+        }
+        if (settings.containsKey(PASSIVE_RESERVE) || settings.containsKey(PASSIVE_ORDER)) {
+            support.setPassiveReserve(parseLong(settings.get(PASSIVE_RESERVE), passive.reserve()),
+                    MePassiveOrder.byId((int) parseLong(settings.get(PASSIVE_ORDER), passive.order().ordinal())));
+        }
+    }
+
+    static long parseLong(String value, long fallback) {
+        try {
+            return value == null ? fallback : Long.parseLong(value);
+        } catch (NumberFormatException ignored) {
+            return fallback;
         }
     }
 
@@ -232,6 +328,11 @@ public final class MeMemoryCardSettings {
     }
 
     private static Component sourceName(PatternContainer patternContainer) {
+        // All machines of the automation API share one identity although their recipes differ.
+        if (patternContainer instanceof MeAeMachine machine && patternContainer instanceof BlockEntity blockEntity
+                && machine.getMachine() == MeMekanismMachine.MEKANISM_MAGIC_AUTOMATION) {
+            return blockEntity.getBlockState().getBlock().getName();
+        }
         if (patternContainer instanceof MeAeMachine meAeMachine) {
             return Component.translatable(meAeMachine.getMachine().translationKey());
         }

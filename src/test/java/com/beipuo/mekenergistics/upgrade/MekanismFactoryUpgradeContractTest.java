@@ -237,7 +237,7 @@ class MekanismFactoryUpgradeContractTest {
     void existingFactoryInterfaceSpecializesTheSharedAeMachineContract() throws IOException {
         String source = Files.readString(FACTORY_AE_MACHINE);
 
-        assertTrue(source.contains("MeFactoryAeMachine extends MeAeMachine"));
+        assertTrue(source.contains("MeFactoryAeMachine extends MeNativeMachine"));
         assertTrue(source.contains("getRecipeAeSupport()"));
         assertTrue(source.contains("return getAeSupport();"));
     }
@@ -246,7 +246,7 @@ class MekanismFactoryUpgradeContractTest {
     void factoryMixinProvidesConcreteMainNodeBridge() throws IOException {
         String source = Files.readString(FACTORY_AE_MACHINE);
 
-        assertTrue(source.contains("MeFactoryAeMachine extends MeAeMachine"));
+        assertTrue(source.contains("MeFactoryAeMachine extends MeNativeMachine"));
         assertTrue(source.contains("return getAeSupport();"));
     }
 

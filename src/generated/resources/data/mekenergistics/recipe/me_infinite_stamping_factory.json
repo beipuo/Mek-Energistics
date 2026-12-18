@@ -17,7 +17,7 @@
       "item": "mekenergistics:me_infinite_stamping_factory"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "mekanism_extras:infinite_stamping_factory"

@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_fluid_replicator"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "mekmm:fluid_replicator"

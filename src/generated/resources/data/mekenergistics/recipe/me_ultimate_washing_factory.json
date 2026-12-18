@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_ultimate_washing_factory"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "mekmm:ultimate_washing_factory"

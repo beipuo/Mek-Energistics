@@ -2,7 +2,6 @@ package com.beipuo.mekenergistics.menu;
 
 import appeng.api.crafting.PatternDetailsHelper;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
 import java.util.List;
 import mekanism.api.Action;
 import mekanism.api.AutomationType;
@@ -21,8 +20,6 @@ public interface MePatternQuickMoveContainer {
         List<BasicInventorySlot> patternSlots;
         if (tile instanceof MeAeMachine aeMachine) {
             patternSlots = aeMachine.getPatternSlots();
-        } else if (tile instanceof MeFactoryAeMachine factoryAeMachine) {
-            patternSlots = factoryAeMachine.getPatternSlots();
         } else {
             return stack;
         }

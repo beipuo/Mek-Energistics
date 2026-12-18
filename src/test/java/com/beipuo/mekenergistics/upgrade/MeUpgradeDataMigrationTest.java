@@ -78,8 +78,9 @@ class MeUpgradeDataMigrationTest {
         assertFalse(result.migratedFromLegacy());
         assertEquals(0, result.data().count(MeUpgradeType.PATTERN_PROVIDER));
         assertEquals(0, result.data().count(MeUpgradeType.PASSIVE_CRAFTING));
-        assertTrue(result.externalUpgrades().contains("upgrades"));
-        assertEquals(1, result.externalUpgrades().getCompound("upgrades").getInt("7"));
+        CompoundTag external = MeUpgradeDataMigration.stripClaimed(tag, true);
+        assertTrue(external.contains("upgrades"));
+        assertEquals(1, external.getCompound("upgrades").getInt("7"));
     }
 
     @Test
@@ -89,8 +90,8 @@ class MeUpgradeDataMigrationTest {
         CompoundTag tag = new CompoundTag();
         tag.put(MeUpgradeDataMigration.LEGACY_ROOT_TAG, legacy);
 
-        MeUpgradeDataMigration.MeUpgradeMigrationResult result = MeUpgradeDataMigration.migrate(tag);
-        CompoundTag external = result.externalUpgrades().getCompound(MeUpgradeDataMigration.LEGACY_ROOT_TAG);
+        CompoundTag external = MeUpgradeDataMigration.stripClaimed(tag, true)
+                .getCompound(MeUpgradeDataMigration.LEGACY_ROOT_TAG);
         assertFalse(external.contains("me_pattern_provider"));
         assertFalse(external.contains("me_passive_crafting"));
         assertEquals(5, external.getInt("vanilla_upgrade"));

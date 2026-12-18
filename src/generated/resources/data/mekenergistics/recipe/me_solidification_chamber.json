@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_solidification_chamber"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "evolvedmekanism:solidification_chamber"

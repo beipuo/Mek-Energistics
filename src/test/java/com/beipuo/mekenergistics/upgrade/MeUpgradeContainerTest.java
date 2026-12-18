@@ -54,39 +54,38 @@ class MeUpgradeContainerTest {
     }
 
     @Test
-    void interfaceRejectsPatternProviderAndPassiveCrafting() {
-        TestOwner owner = new TestOwner();
-        assertTrue(owner.container.install(MeUpgradeType.PATTERN_PROVIDER).successful());
-        MeUpgradeConflictPolicy.Result conflict = owner.container.install(MeUpgradeType.OUTPUT_INTERFACE);
-        assertFalse(conflict.successful());
-        assertEquals(MeUpgradeConflictPolicy.Reason.CONFLICT, conflict.reason());
-        assertEquals(MeUpgradeType.PATTERN_PROVIDER, conflict.conflicting());
-
-        TestOwner owner2 = new TestOwner();
-        assertTrue(owner2.container.install(MeUpgradeType.PATTERN_PROVIDER).successful());
-        assertTrue(owner2.container.install(MeUpgradeType.PASSIVE_CRAFTING).successful());
-        assertFalse(owner2.container.install(MeUpgradeType.OUTPUT_INTERFACE).successful());
-    }
-
-    @Test
-    void patternProviderAndPassiveCraftingRejectInterface() {
+    void everyCardFitsBesideThePatternProvider() {
         TestOwner owner = new TestOwner();
         assertTrue(owner.container.install(MeUpgradeType.OUTPUT_INTERFACE).successful());
-        assertFalse(owner.container.install(MeUpgradeType.PATTERN_PROVIDER).successful());
-        assertFalse(owner.container.install(MeUpgradeType.PASSIVE_CRAFTING).successful());
-        assertTrue(owner.container.isInstalled(MeUpgradeType.OUTPUT_INTERFACE));
+        assertTrue(owner.container.install(MeUpgradeType.PATTERN_PROVIDER).successful());
+        assertTrue(owner.container.install(MeUpgradeType.PASSIVE_CRAFTING).successful());
+        assertEquals(MeMachineMode.COMBINED, owner.container.mode());
     }
 
     @Test
     void conflictsDoNotChangeStateOrConsumeAnything() {
         TestOwner owner = new TestOwner();
-        owner.container.install(MeUpgradeType.PATTERN_PROVIDER);
+        owner.nativePatternProvider = true;
+        owner.container.install(MeUpgradeType.PASSIVE_CRAFTING);
         int changesBefore = owner.changes.get();
         MeUpgradeConflictPolicy.Result result = owner.container.install(MeUpgradeType.OUTPUT_INTERFACE);
         assertFalse(result.successful());
+        assertEquals(MeUpgradeConflictPolicy.Reason.CONFLICT, result.reason());
+        assertEquals(MeUpgradeType.PASSIVE_CRAFTING, result.conflicting());
         assertEquals(changesBefore, owner.changes.get());
-        assertTrue(owner.container.isInstalled(MeUpgradeType.PATTERN_PROVIDER));
+        assertTrue(owner.container.isInstalled(MeUpgradeType.PASSIVE_CRAFTING));
         assertFalse(owner.container.isInstalled(MeUpgradeType.OUTPUT_INTERFACE));
+    }
+
+    @Test
+    void passiveCraftingStacksUpToItsLimit() {
+        TestOwner owner = new TestOwner();
+        owner.container.install(MeUpgradeType.PATTERN_PROVIDER);
+        assertTrue(owner.container.install(MeUpgradeType.PASSIVE_CRAFTING, 4).successful());
+        assertEquals(MeUpgradeConflictPolicy.Reason.LIMIT_REACHED,
+                owner.container.install(MeUpgradeType.PASSIVE_CRAFTING).reason());
+        assertTrue(owner.container.uninstall(MeUpgradeType.PASSIVE_CRAFTING));
+        assertEquals(3, owner.container.count(MeUpgradeType.PASSIVE_CRAFTING));
     }
 
     @Test
@@ -121,19 +120,16 @@ class MeUpgradeContainerTest {
     }
 
     @Test
-    void interfaceModeOverridesPatternProvider() {
+    void interfaceAloneSuspendsPatternsAndThePatternProviderBringsThemBack() {
         TestOwner owner = new TestOwner();
-        assertTrue(owner.container.install(MeUpgradeType.PATTERN_PROVIDER).successful());
-        assertTrue(owner.container.install(MeUpgradeType.PASSIVE_CRAFTING).successful());
-        MeUpgradeConflictPolicy.Result blocked = owner.container.install(MeUpgradeType.OUTPUT_INTERFACE);
-        assertFalse(blocked.successful());
+        owner.container.install(MeUpgradeType.OUTPUT_INTERFACE);
+        assertEquals(MeMachineMode.OUTPUT_INTERFACE, owner.container.mode());
+        assertTrue(owner.container.mode().isInterfaceOnly());
+        owner.container.install(MeUpgradeType.PATTERN_PROVIDER);
+        assertTrue(owner.container.mode().isPatternProvider() && owner.container.mode().isOutputInterface());
+        assertFalse(owner.container.mode().isInterfaceOnly());
+        owner.container.uninstall(MeUpgradeType.OUTPUT_INTERFACE);
         assertEquals(MeMachineMode.PATTERN_PROVIDER, owner.container.mode());
-
-        TestOwner interfaceOwner = new TestOwner();
-        assertTrue(interfaceOwner.container.install(MeUpgradeType.OUTPUT_INTERFACE).successful());
-        assertEquals(MeMachineMode.OUTPUT_INTERFACE, interfaceOwner.container.mode());
-        interfaceOwner.container.uninstall(MeUpgradeType.OUTPUT_INTERFACE);
-        assertEquals(MeMachineMode.NONE, interfaceOwner.container.mode());
     }
 
     @Test

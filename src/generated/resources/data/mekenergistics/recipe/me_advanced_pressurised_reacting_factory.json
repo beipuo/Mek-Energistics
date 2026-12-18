@@ -13,7 +13,7 @@
       "item": "mekenergistics:me_advanced_pressurised_reacting_factory"
     }
   ],
-  "type": "minecraft:crafting_shapeless",
+  "type": "mekenergistics:machine_installation",
   "ingredients": [
     {
       "item": "mekmm:advanced_pressurised_reacting_factory"

@@ -1,6 +1,7 @@
 package com.beipuo.mekenergistics.mixin;
 
 import appeng.api.crafting.PatternDetailsHelper;
+import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.menu.MePatternQuickMoveContainer;
 import mekanism.common.inventory.container.MekanismContainer;
@@ -29,6 +30,8 @@ public abstract class MekanismContainerPatternQuickMoveMixin {
         if (!(container instanceof MekanismTileContainer<?> tileContainer)
                 || !(tileContainer.getTileEntity() instanceof MeUpgradeableMachine machine)
                 || !machine.isMeUpgradeActive()
+                // The pattern window is hidden in this mode, so the pattern would seem to vanish.
+                || MeAeMachine.modeOf(machine).isInterfaceOnly()
                 || slotId < 0 || slotId >= container.slots.size()) {
             return;
         }

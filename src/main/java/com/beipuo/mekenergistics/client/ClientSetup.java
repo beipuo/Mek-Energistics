@@ -2,7 +2,6 @@ package com.beipuo.mekenergistics.client;
 
 import com.beipuo.mekenergistics.client.compat.provider.CompatMachineClientProviders;
 import com.beipuo.mekenergistics.client.screen.MeElectricMachineScreen;
-import com.beipuo.mekenergistics.client.screen.MeGenericMachineScreen;
 import com.beipuo.mekenergistics.client.screen.machine.MeGuiAdvancedElectricMachine;
 import com.beipuo.mekenergistics.client.screen.machine.MeGuiChemicalInfuser;
 import com.beipuo.mekenergistics.client.screen.machine.MeGuiFactory;
@@ -52,7 +51,6 @@ public final class ClientSetup {
 
     public static void registerScreens(RegisterMenuScreensEvent event) {
         event.register(ModMenuTypes.ME_ELECTRIC_MACHINE.get(), MeElectricMachineScreen::new);
-        event.register(ModMenuTypes.ME_GENERIC_MACHINE.get(), MeGenericMachineScreen::new);
         event.register(ModMenuTypes.ME_ADVANCED_ELECTRIC_MACHINE.get(),
                 (MePatternMachineContainer<MeAdvancedElectricMachineBlockEntity> menu, net.minecraft.world.entity.player.Inventory inv, net.minecraft.network.chat.Component title) ->
                         new MeGuiAdvancedElectricMachine<>(menu, inv, title));

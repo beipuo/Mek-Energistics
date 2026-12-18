@@ -2,7 +2,6 @@ package com.beipuo.mekenergistics.item;
 
 import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
 import com.beipuo.mekenergistics.blockentity.support.MeOwnerHelper;
 import com.beipuo.mekenergistics.blockentity.support.MePatternSlotTransfer;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
@@ -17,6 +16,7 @@ import mekanism.common.block.attribute.Attribute;
 import mekanism.common.block.attribute.AttributeHasBounding;
 import mekanism.common.block.states.BlockStateHelper;
 import mekanism.common.registries.MekanismBlocks;
+import mekanism.api.radiation.IRadiationManager;
 import mekanism.common.tile.base.TileEntityMekanism;
 import mekanism.common.tile.interfaces.ITierUpgradable;
 import mekanism.common.tile.interfaces.ITileDirectional;
@@ -86,6 +86,12 @@ public final class MeInstallerUpgradeHandler {
         return null;
     }
 
+    /** Checks the tanks themselves: the tile's radiation scale rounds small amounts down to zero. */
+    private static boolean holdsRadioactiveChemicals(TileEntityMekanism tile) {
+        return IRadiationManager.INSTANCE.isRadiationEnabled() && tile.getChemicalTanks(null).stream()
+                .anyMatch(tank -> !tank.isEmpty() && tank.getStack().isRadioactive());
+    }
+
     /**
      * Replaces the machine at {@code pos} with {@code target}, carrying over Mekanism data, patterns
      * and ME state, and rolling everything back if any step fails. Shared by the ME factory
@@ -107,6 +113,11 @@ public final class MeInstallerUpgradeHandler {
         }
         if (oldTile instanceof TileEntityMekanism tileMek && !tileMek.playersUsing.isEmpty()) {
             feedback(player, "in_use");
+            return InteractionResult.FAIL;
+        }
+        if (oldTile instanceof TileEntityMekanism tileMek && holdsRadioactiveChemicals(tileMek)) {
+            // Replacing the block would release the stored waste into the area.
+            feedback(player, "radioactive");
             return InteractionResult.FAIL;
         }
         IUpgradeData upgradeData = null;
@@ -167,8 +178,6 @@ public final class MeInstallerUpgradeHandler {
             if (player instanceof ServerPlayer serverPlayer && MeOwnerHelper.mayClaimOwnership(upgradedTile, serverPlayer)) {
                 if (upgradedTile instanceof MeAeMachine machine) {
                     machine.setOwner(serverPlayer);
-                } else if (upgradedTile instanceof MeFactoryAeMachine machine) {
-                    machine.setOwner(serverPlayer);
                 } else {
                     MeOwnerHelper.claimMekanismOwnerIfMissing(upgradedTile, serverPlayer);
                 }
@@ -222,8 +231,6 @@ public final class MeInstallerUpgradeHandler {
     private static void refreshMeLifecycle(TileEntityMekanism upgradedTile) {
         if (upgradedTile instanceof MeAeMachine machine) {
             machine.getRecipeAeSupport().refreshAfterWorldMutation();
-        } else if (upgradedTile instanceof MeFactoryAeMachine machine) {
-            machine.getAeSupport().refreshAfterWorldMutation();
         }
     }
 

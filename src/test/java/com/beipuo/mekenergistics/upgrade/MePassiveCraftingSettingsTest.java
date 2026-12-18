@@ -31,6 +31,14 @@ class MePassiveCraftingSettingsTest {
     }
 
     @Test
+    void everyFurtherCardDoublesTheCopyLimit() {
+        long[] limits = {64, 64, 128, 256, 512, 512};
+        for (int cards = 0; cards < limits.length; cards++) {
+            assertEquals(limits[cards], MePassiveCraftingSettings.copyLimit(cards), cards + " cards");
+        }
+    }
+
+    @Test
     void loadClampsCorruptSavedValues() {
         MePassiveCraftingSettings settings = new MePassiveCraftingSettings();
         CompoundTag tag = new CompoundTag();
@@ -41,6 +49,47 @@ class MePassiveCraftingSettingsTest {
 
         assertEquals(MePassiveCraftingSettings.MIN_INTERVAL_TICKS, settings.intervalTicks());
         assertEquals(MePassiveCraftingSettings.MAX_COPIES_PER_TICK, settings.multiplier());
+    }
+
+    @Test
+    void stockTargetStartsBelowTheLowerBoundAndStopsAtTheUpperOne() {
+        MePassiveCraftingSettings settings = new MePassiveCraftingSettings();
+        FakeKey iron = new FakeKey("stock_iron");
+        assertEquals(Long.MAX_VALUE, settings.copiesUntilStocked(iron, 5_000, 1), "off by default");
+
+        settings.setStockTarget(1_000, 4_000);
+        assertEquals(0, settings.copiesUntilStocked(iron, 1_000, 2));
+        assertEquals(1_501, settings.copiesUntilStocked(iron, 999, 2), "rounds up to whole copies");
+        assertEquals(1_000, settings.copiesUntilStocked(iron, 2_000, 2), "keeps going between the bounds");
+        assertEquals(0, settings.copiesUntilStocked(iron, 4_000, 2));
+        assertEquals(0, settings.copiesUntilStocked(iron, 2_000, 2), "rests between the bounds again");
+    }
+
+    @Test
+    void stockTargetWithoutUsableLowerBoundRefillsAtOnce() {
+        MePassiveCraftingSettings settings = new MePassiveCraftingSettings();
+        FakeKey iron = new FakeKey("stock_iron");
+        for (long low : new long[] {0, 100, 500}) {
+            settings.setStockTarget(low, 100);
+            assertEquals(1, settings.copiesUntilStocked(iron, 99, 1));
+            assertEquals(0, settings.copiesUntilStocked(iron, 100, 1));
+        }
+        settings.setStockTarget(500, 0);
+        assertFalse(settings.hasStockTarget());
+    }
+
+    @Test
+    void stockTargetSurvivesSavingAndOldSavesHaveNone() {
+        MePassiveCraftingSettings settings = new MePassiveCraftingSettings();
+        settings.setStockTarget(10, 40);
+        CompoundTag tag = new CompoundTag();
+        settings.save(tag, RegistryAccess.EMPTY);
+        MePassiveCraftingSettings restored = new MePassiveCraftingSettings();
+        restored.load(tag, RegistryAccess.EMPTY);
+        assertEquals(10, restored.stockLow());
+        assertEquals(40, restored.stockHigh());
+        restored.load(new CompoundTag(), RegistryAccess.EMPTY);
+        assertFalse(restored.hasStockTarget());
     }
 
     @Test

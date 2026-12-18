@@ -14,6 +14,12 @@ public interface MeOutputPort {
     /** Returns the amount extracted. */
     long extract(long amount, Action action);
 
+    /** The slot or tank this port empties, if known. */
+    @Nullable
+    default Object container() {
+        return null;
+    }
+
     Object snapshot();
 
     void restore(Object snapshot);

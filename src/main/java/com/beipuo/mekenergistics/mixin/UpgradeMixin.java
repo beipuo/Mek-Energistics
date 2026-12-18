@@ -1,7 +1,7 @@
 package com.beipuo.mekenergistics.mixin;
 
 import com.beipuo.mekenergistics.common.MeLangEntry;
-import com.beipuo.mekenergistics.upgrade.MeMekanismUpgrades;
+import com.beipuo.mekenergistics.upgrade.MeUpgradeType;
 import java.util.Arrays;
 import mekanism.api.Upgrade;
 import mekanism.api.text.EnumColor;
@@ -35,18 +35,19 @@ public abstract class UpgradeMixin {
         int ordinal = $VALUES.length;
         Upgrade[] expanded = Arrays.copyOf($VALUES, ordinal + 3);
         expanded[ordinal] = create("ME_PATTERN_PROVIDER", ordinal,
-                MeMekanismUpgrades.PATTERN_PROVIDER_NAME, EnumColor.AQUA);
+                MeUpgradeType.PATTERN_PROVIDER, EnumColor.AQUA);
         expanded[ordinal + 1] = create("ME_PASSIVE_CRAFTING", ordinal + 1,
-                MeMekanismUpgrades.PASSIVE_CRAFTING_NAME, EnumColor.BRIGHT_GREEN);
+                MeUpgradeType.PASSIVE_CRAFTING, EnumColor.BRIGHT_GREEN);
         expanded[ordinal + 2] = create("ME_OUTPUT_INTERFACE", ordinal + 2,
-                MeMekanismUpgrades.OUTPUT_INTERFACE_NAME, EnumColor.PURPLE);
+                MeUpgradeType.OUTPUT_INTERFACE, EnumColor.PURPLE);
         $VALUES = expanded;
     }
 
-    private static Upgrade create(String internalName, int ordinal, String serializedName, EnumColor color) {
+    private static Upgrade create(String internalName, int ordinal, MeUpgradeType type, EnumColor color) {
+        String serializedName = type.getSerializedName();
         return mekenergistics$create(internalName, ordinal, serializedName,
                 MeLangEntry.of("upgrade.mekenergistics." + serializedName),
                 MeLangEntry.of("upgrade.mekenergistics." + serializedName + ".description"),
-                1, color);
+                type.getMaxCount(), color);
     }
 }
