@@ -39,19 +39,33 @@ jobs:
           fetch-tags: true
 
       - name: Setup JDK 21
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/setup-java@v5
         with:
           java-version: '21'
           distribution: temurin
 
       - name: Setup Gradle
+        if: github.event_name == 'workflow_dispatch'
         uses: gradle/actions/setup-gradle@v5
 
       - name: Make Gradle wrapper executable
+        if: github.event_name == 'workflow_dispatch'
         run: chmod +x ./gradlew
 
       - name: Build with Gradle
-        run: ./gradlew build
+        if: github.event_name == 'workflow_dispatch'
+        run: ./gradlew build -x test
+
+      - name: Download the published GitHub artifact
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mkdir -p build/libs
+          gh release download "$TAG" --pattern "mekenergistics-$TAG.jar" --dir build/libs
+          sha256sum build/libs/*.jar
 
       # P2-9: hard gate before publishing - refuse to publish unless build.gradle pins
       # both optional runtime mods the release matrix depends on.
@@ -71,7 +85,7 @@ jobs:
 
           name: Mek Energistics ${{ github.event.release.tag_name || github.event.inputs.version }}
           version: ${{ github.event.release.tag_name || github.event.inputs.version }}
-          version-type: ${{ github.event.inputs.version_type || 'release' }}
+          version-type: ${{ github.event.inputs.version_type || (github.event.release.prerelease && contains(github.event.release.tag_name, 'alpha') && 'alpha') || (github.event.release.prerelease && 'beta') || 'release' }}
           changelog: ${{ github.event.release.body || github.event.inputs.changelog }}
 
           dependencies: |

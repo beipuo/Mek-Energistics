@@ -107,57 +107,44 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
 }
 
-// CurseMaven coordinates are "<slug>-<projectId>:<fileId>" and carry no version, so each is
-// annotated with the mod id and version that file actually resolves to. Update the comment whenever
-// you bump a file id -- there is no other way to tell what a build compiles against.
+// NeoForge discovers local mods in run/mods. Only expose their APIs to javac.
+// Resolve missing mods individually so a partial local setup never loads both copies.
+def localModJars = fileTree('run/mods') { include '*.jar' }.files
 dependencies {
-    // Use the complete local release set together so DataEnergistics gets matching dependencies.
-    def devAe2 = file('libs/appliedenergistics2-19.2.20.jar')
-    def devApi = files('libs/jei-1.21.1-neoforge-19.64.0.455.jar', 'libs/jade-15.10.6+neoforge.jar',
-            'libs/ExtendedAE-1.21-2.2.43-neoforge.jar', 'libs/AppliedFlux-1.21-2.1.7-neoforge.jar',
-            'libs/mekmm-1.21.1-1.4.2.jar')
-    def devMods = files(devApi, 'libs/ae2lt-2.1.4-beta4.jar',
-            'libs/kotlinforforge-5.13.0-all.jar', 'libs/advancedae-1084104-8564177.jar',
-            'libs/curios-neoforge-9.6.0+1.21.1.jar', 'libs/geckolib-neoforge-1.21.1-4.9.4.jar',
-            'libs/occultism-1.21.1-neoforge-1.227.0.jar', 'libs/modonomicon-1.21.1-neoforge-1.123.1.jar',
-            'libs/SmartBrainLib-neoforge-1.21.1-1.16.11.jar',
-            'libs/guideme-21.1.22.jar', 'libs/ldlib2-neoforge-1.21.1-2.2.46.a-all.jar',
-            'libs/extendedae_plus-1.6.4.2.jar',
-            'libs/neoecoae-21.3.1-beta2.jar', 'libs/ae2wtlib-19.5.1.jar',
-            'libs/data_energistics-1.21.1-3.4.6-SNAPSHOT+20261216-154005-90b0492.jar',
-            'libs/thunderbolt-2.1.0-alpha.jar')
-    if (devAe2.isFile() && devMods.files.every { it.isFile() }) {
-        implementation files(devAe2)
-        compileOnly devApi
-        localRuntime devMods
-    } else {
-        // Clean checkouts do not include the ignored libs directory.
-        compileOnly "curse.maven:mekanism-more-machine-1275257:8659501"     // mekmm 1.4.0, also ships the meklm large machines
-        compileOnly "curse.maven:jade-324717:7545219"                       // jade 15.10.5+neoforge
-        compileOnly "curse.maven:applied-flux-965012:7429565"               // appflux 1.21-2.1.4-neoforge
-        compileOnly "curse.maven:ex-pattern-provider-892005:8025439"        // extendedae 1.21-2.2.32-neoforge
-        localRuntime "curse.maven:kotlin-for-forge-351264:8335665"          // Kotlin for Forge, bundles Kotlin 2.4.0
-        localRuntime "curse.maven:mekanism-more-machine-1275257:8659501"    // mekmm 1.4.0
-        localRuntime "curse.maven:jade-324717:7545219"                      // jade 15.10.5+neoforge
-        localRuntime "curse.maven:advancedae-1084104:7849217"               // advanced_ae 1.6.11-1.21.1
-        localRuntime "curse.maven:geckolib-388172:7707149"                  // geckolib 4.8.4
-        localRuntime "curse.maven:applied-flux-965012:8204513"              // appflux 1.21-2.1.5-neoforge
-        localRuntime "curse.maven:ex-pattern-provider-892005:8025439"       // extendedae 1.21-2.2.32-neoforge
-        localRuntime "curse.maven:occultism-361026:8592809"                 // occultism 1.224.2, Magic content host
-        localRuntime "maven.modrinth:modonomicon:1.21.1-1.120.4"            // modonomicon >=1.117.2
-        localRuntime "curse.maven:curios-309927:6529130"                    // curios 9.5.1+1.21.1
-        localRuntime "curse.maven:smartbrainlib-661293:5513418"             // smartbrainlib 1.14.5
-        compileOnly "curse.maven:jei-238222:8870333"                        // jei 19.56.0.438, DataEnergistics requires >=19.56.0.438
-        localRuntime "curse.maven:jei-238222:8870333"                       // jei 19.56.0.438, DataEnergistics requires >=19.56.0.438
-        localRuntime "curse.maven:ae2-lightning-tech-1527395:9374836"       // AE2 Lightning Tech 2.1.3
-        localRuntime "curse.maven:extendedae-plus-1337639:8379620"          // extendedae_plus 1.21.1-1.5.4.1
-        implementation "curse.maven:applied-energistics-2-223794:8992605"
-        localRuntime "curse.maven:guideme-1173950:8420861"                  // GuideME 21.1.x, local runtime
-        localRuntime "curse.maven:thunderbolt-core-1631756:9363797"         // Thunderbolt Core 2.0.3
-        localRuntime "curse.maven:neo-eco-ae-extension-1460639:9455087"     // Neo ECO AE Extension 21.2.15
-        localRuntime "curse.maven:ldlib-626676:8940836"                     // ldlib, local runtime for DataEnergistics/NeoECOAE
-        localRuntime "curse.maven:data-energistics-1565514:9095664"          // DataEnergistics 3.3.5
+    def devMod = { String prefix, String coordinate, boolean compileApi = false ->
+        def local = localModJars.findAll { it.name.startsWith(prefix + '-') }
+        if (local.size() > 1) {
+            throw new GradleException("Multiple versions of $prefix in run/mods: " + local*.name)
+        }
+        if (local) {
+            if (compileApi) compileOnly files(local)
+        } else {
+            if (compileApi) compileOnly coordinate
+            localRuntime coordinate
+        }
     }
+
+    devMod('appliedenergistics2', 'curse.maven:applied-energistics-2-223794:8992605', true)
+    devMod('jei', 'curse.maven:jei-238222:8870333', true)
+    devMod('jade', 'curse.maven:jade-324717:7545219', true)
+    devMod('ExtendedAE', 'curse.maven:ex-pattern-provider-892005:8025439', true)
+    devMod('AppliedFlux', 'curse.maven:applied-flux-965012:8204513', true)
+    devMod('mekmm', 'curse.maven:mekanism-more-machine-1275257:8659501', true)
+    devMod('ae2lt', 'curse.maven:ae2-lightning-tech-1527395:9374836')
+    devMod('kotlinforforge', 'curse.maven:kotlin-for-forge-351264:8335665')
+    devMod('advancedae', 'curse.maven:advancedae-1084104:7849217')
+    devMod('curios', 'curse.maven:curios-309927:6529130')
+    devMod('geckolib', 'curse.maven:geckolib-388172:7707149')
+    devMod('occultism', 'curse.maven:occultism-361026:8592809')
+    devMod('modonomicon', 'maven.modrinth:modonomicon:1.21.1-1.120.4')
+    devMod('SmartBrainLib', 'curse.maven:smartbrainlib-661293:5513418')
+    devMod('guideme', 'curse.maven:guideme-1173950:8420861')
+    devMod('ldlib2', 'curse.maven:ldlib-626676:8940836')
+    devMod('extendedae_plus', 'curse.maven:extendedae-plus-1337639:8379620')
+    devMod('neoecoae', 'curse.maven:neo-eco-ae-extension-1460639:9455087')
+    devMod('data_energistics', 'curse.maven:data-energistics-1565514:9095664')
+    devMod('thunderbolt', 'curse.maven:thunderbolt-core-1631756:9363797')
+
     implementation "curse.maven:mekanism-268560:7904058"                // mekanism 10.7.19
     implementation "curse.maven:applied-mekanistics-574300:7096962"     // appmek 1.6.3
 
@@ -176,7 +163,6 @@ dependencies {
     localRuntime "curse.maven:mekanism-extras-1026040:8677677"          // mekanism_extras 1.4.1
     localRuntime "curse.maven:productivebees-377897:8022994"            // productivebees 1.21.1-13.13.5
     localRuntime "curse.maven:building-gadgets-298187:6850515"          // buildinggadgets2 1.3.9
-    // localRuntime "curse.maven:mekanism-unleashed-1072209:7801278"    // mekanism_unleashed 1.21.1-0.3.4
     localRuntime "curse.maven:omni-cells-1359517:8050965"               // ae2omnicells 1.1.6
     localRuntime "curse.maven:glodium-957920:5821676"                   // glodium 1.21-2.2-neoforge
     localRuntime "curse.maven:mekanism-card-1495058:8498626"

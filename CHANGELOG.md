@@ -1,112 +1,70 @@
 # Changelog
 
-## Unreleased
+## 4.0.0-alpha1
 
 ### English
 
-Features
+#### Before loading an existing world
 
-- ME Passive Crafting Upgrade: an optional stock target per machine. Crafting starts when the network holds less of a pattern's main output than the first number and stops at the second. Work already in the machine counts as stock. Off by default.
-- ME Passive Crafting Upgrade: a reserve per machine that stays in the network for every ingredient, and a pattern order: rotate (default), slot order, or lowest stock first.
-- ME Supply Interface Upgrade: optional auto-crafting. What the network does not hold at all is ordered from a crafting CPU once half of a slot is used up, so machines can feed each other. A failed order is tried again after 5 seconds, then at growing intervals up to a minute. Off by default.
-- The ME Supply Interface and the ME Pattern Provider upgrade can be installed together. The interface keeps some inputs stocked, such as a catalyst or a chemical, and patterns only contain the other ingredients. Passive crafting works with both. Each input holds the configured amount of what the interface supplies, at most half of its capacity, so complete patterns still fit. Queued crafts return to the network when the interface no longer supplies what they lack. The machine then runs on network power, uses the output setting of the pattern window and has both window buttons. Native ME machines need the pattern provider card too; with the interface card alone they run no patterns, as before.
-- Up to four ME Passive Crafting Upgrades per machine. One card still allows a multiplier of 64; every further card doubles the limit, up to 512.
-- The pattern and interface windows and Jade show what the upgrade is doing or waiting for, such as a missing ingredient, a reached stock target or a full network.
-- ME Output Interface Upgrade is now called **ME Supply Interface Upgrade**; the item ID is unchanged. It also supplies fluids and chemicals: right-click a slot of the window with a filled container to mark its contents.
-- Memory cards also copy the smart multiplication switch, the passive crafting settings and the interface configuration with its auto-crafting switch, and work on Mekanism and add-on machines with ME upgrades.
-- New server option `passiveCraftingUsesEnergy` (off by default): passive crafting pays AE power for the inputs it takes.
+**Alpha 1 — Back up your world first.** This update removes standalone ME machines, ME factories and the ME Factory Installer. Those blocks and items may disappear if you load the world before migrating.
 
-Changed behaviour
+1. Open the world in your previous version. Finish or cancel active crafting jobs and empty the affected machines, including patterns, upgrades and tank contents.
+2. Replace standalone ME blocks with their Mekanism or addon equivalents. Check stored machine items and installers in chests and ME storage too.
+3. Update the client and server together. This version requires NeoForge 21.1.265 or later for Minecraft 1.21.1. Install ME upgrades in the replacement machines’ normal upgrade slots.
 
-- Passive crafting and the supply interface pause while the machine's redstone setting switches it off. Outputs and stock that is no longer configured still return to the network. Pulse mode does not pause them.
-- Passive crafting no longer waits for the full multiplier: it crafts as many copies as the network and the machine allow.
-- An infuser with the interface upgrade keeps the chemical in its tank instead of returning it to the network.
+#### Pattern crafting and supply
 
-Performance
+- **ME Pattern Provider Upgrade** uses AE2’s native provider to feed the machine it is installed in. The machine’s input rules determine which slots and tanks accept ingredients, including extra input slots. Empty the pattern slots and let pending transfers finish before removing the upgrade.
+- **Crafting CPU orders** no longer use Mek Energistics’ smart multiplication switch or queue. The CPU determines the size of each submission. Batch support depends on the CPU and available machine capacity. For jobs stuck in the old queue (#29, #35), check the pattern and machine capacity before placing a new order. The mod tries to return unused inputs from the old queue to ME storage once the network is online and has room.
+- **ME Output Interface Upgrade** is now called **ME Supply Interface Upgrade**. Existing cards keep working. Drag an item from JEI to mark it, or right-click a slot with a filled container to select its fluid or chemical.
+- Install the supply interface alongside the pattern provider to keep one ingredient stocked and send the rest by pattern. For example, keep the Chemical Infuser supplied with one chemical and put only the other chemical in the processing pattern. With both cards installed, the interface uses at most half of each input’s capacity.
+- Enable **auto-crafting** in the supply interface to order missing ingredients from a crafting CPU when network stock runs out. This is off by default. The interface can also supply a machine without a pattern provider.
 
-- Batch sizes of smart pattern multiplication are derived from the free input capacity instead of a doubling search. With two ingredients and 18 input ports one capacity probe took about 10 ms before and takes about 1.5 µs now (synthetic measurement).
-- Distributing several ingredients over slots they compete for no longer tries every order of equal slots: about 4.4 ms before, about 0.02 ms now with 9 slots (synthetic measurement).
-- Crafting CPU batches are computed once from the CPU inventory, task progress and stored power instead of by repeated trial extraction.
-- Blocked queues retry every 2 to 20 ticks while the machine inputs are unchanged and at once when they change. Blocked outputs back off the same way when the network accepts nothing.
-- Pattern lookups use hash sets, and changing several pattern slots rebuilds the provider once.
+#### Passive crafting
 
-Fixes
+- Set a low and high stock target for the main output. Crafting starts below the low target and stops at the high target. Work already in the machine counts toward the target.
+- Set an ingredient reserve and choose how to select patterns. Rotate through slots, follow slot order or prioritize the lowest stock.
+- Install up to four passive crafting cards for limits of **64×, 128×, 256× and 512×**. The machine can run a smaller batch when ingredients or space are limited. These limits apply only to passive crafting.
+- A new server setting, `passiveCraftingUsesEnergy`, can charge AE power for passive ingredient extraction. It is off by default.
 
-- A queued craft that an empty machine cannot accept no longer keeps the machine busy forever. After 10 seconds its inputs return to the ME network and a warning is logged; the crafting job has to be cancelled and restarted (#29, #35).
-- Factory tier upgrades keep patterns and ME state for every More Machine advanced factory type (#32).
-- Breaking a machine with ME contents no longer crashes (#33).
-- Upgrading a machine with the ME Factory Installer in a crafting grid keeps its contents, energy, upgrades and settings.
-- ME Alloyer, Solidification Chamber, Thermalizer and Chemixer: patterns inserted in the window reach the pattern provider.
-  Patterns inserted before this update are recovered from the old save or item.
-- With 8 or more pattern pages and without Evolved Mekanism, reloading a machine no longer puts copies of patterns into its own slots.
-- Custom names of 42 standalone ME machines are shown in the pattern access terminal.
-- The smart multiplication button shows the real state on every ME machine.
-- Third-party machines with ME upgrades keep queued inputs, interface stock and settings when broken and placed again.
-- Changing the number of pattern pages no longer wipes the inventory of machines stored as items.
-- ME machines react to redstone changes, offer a comparator signal, respect private security when mined, and release radiation when broken like Mekanism's machines.
-- The ME Factory Installer refuses machines that hold radioactive chemicals.
-- Rotary condensentrators follow mode changes made by configuration card or computer.
-- The alloying factory of Evolved Mekanism Extras exposes its second extra input to patterns.
+#### Controls and fixes
 
-Code structure
-
-- ME blocks share one lifecycle implementation instead of repeating it in about 90 classes.
-- Removed the generic machine and ten utility machine classes that no registered block used.
-
-Existing save data and the public API are unchanged. Network packets were added, so client and server must both be updated. The installation recipes use the new type `mekenergistics:machine_installation`.
+- The pattern window, supply interface and Jade show why a machine is waiting. Memory cards also copy passive crafting and supply settings, including auto-crafting.
+- Redstone control pauses passive crafting and supply when it disables the machine. Outputs and unwanted stock can still return to the network. Pulse mode is unchanged.
+- Fixed pattern duplication when loading machines with eight or more pattern pages, inventory loss after changing the page count, and a crash when breaking a machine holding ME items (#33).
+- Factory tier upgrades now preserve patterns and ME settings on supported machines (#32). Evolved Mekanism Extras alloy factories can receive pattern ingredients in their second extra input slot.
 
 ### 中文
 
-新功能
+#### 旧存档升级前必读
 
-- ME 被动合成升级：每台机器可设库存目标。网络中样板主产物低于第一个数量时开始合成，达到第二个数量时停止；机器里正在加工的也计入库存。默认关闭。
-- ME 被动合成升级：每台机器可设保留数量，每种原料都会在网络中留下这么多；样板顺序可选轮流（默认）、按顺序或最缺优先。
-- ME 供料接口升级：可开启自动下单。网络中完全没有的材料，会在格内库存用掉一半后向合成处理器下单，几台机器可以互相供料。下单失败后 5 秒重试，之后间隔逐步延长，最长一分钟。默认关闭。
-- ME 供料接口升级可以和 ME 样板供应升级同时安装：接口常备一部分原料（如催化剂或化学品），样板只需写其余原料，被动合成也可一起使用。每个输入只保留设定数量的供料，且最多占一半容量，因此完整样板也能放入。接口不再供应所缺原料时，排队的合成原料会退回网络。此时机器使用网络供电，按样板窗口的输出设置退回产物，并同时显示两个窗口按钮。自带样板总成的 ME 机器也需要另装样板供应升级；只装接口升级时和以前一样不运行样板。
-- 每台机器最多可装 4 张 ME 被动合成升级。一张的倍率上限仍是 64，每多一张上限翻倍，最高 512。
-- 样板窗口、接口窗口和 Jade 会显示升级正在做什么或在等什么，例如缺少的原料、已达到库存目标、网络已满。
-- “ME 输出接口升级”更名为 **ME 供料接口升级**，物品 ID 不变。现在也能供应流体和化学品：手持装有内容物的容器右键窗口中的格子即可标记。
-- 记忆卡现在还会复制智能倍增开关、被动合成设置和接口配置（含自动下单开关），并可用于安装了 ME 升级的 Mekanism 及附属模组机器。
-- 新增服务端选项 `passiveCraftingUsesEnergy`（默认关闭）：被动合成取料时消耗 AE 能量。
+**Alpha 1 预览版，请先备份存档。** 本次更新移除了独立 ME 机器、ME 工厂和 ME 工厂安装器。直接用新版本打开旧存档，相关方块和物品可能消失。
 
-行为变化
+1. 用原版本进入存档，完成或取消正在进行的合成任务。取出旧机器中的样板、升级卡和物品，排空流体及化学品储罐。
+2. 将独立 ME 方块替换为 Mekanism 或附属模组的对应机器。别忘了检查箱子和 ME 存储里尚未放置的旧机器及安装器。
+3. 客户端与服务端一起更新。Minecraft 1.21.1 需要 NeoForge 21.1.265 或更高版本。更新后，在替换好的机器上打开原有升级槽，装入 ME 升级卡。
 
-- 机器被红石设置关闭时，被动合成和供料接口会暂停；产物和不再配置的库存仍会退回网络。脉冲模式不受影响。
-- 被动合成不再等原料凑满设定倍率，网络和机器允许几份就做几份。
-- 安装接口升级的灌注机会保留罐中的化学品，不再把它退回网络。
+#### 样板合成与供料
 
-性能
+- **ME 样板供应升级**使用 AE2 原生样板供应器，直接向安装升级卡的机器投料。物品、流体和化学品能进入哪些槽位或储罐，由机器自身的输入规则决定，额外输入槽也可参与投料。拆卡前请取出样板，等供应器把余料送完。
+- **合成 CPU 下单**时，每次投多少份由 CPU 决定。已移除本模组的智能倍增开关和排队机制。能否批量投料取决于 CPU 的支持情况和机器剩余容量。如果任务卡在旧队列中（#29、#35），重新下单前请检查样板和机器容量。旧队列里尚未投入机器的原料，会在网络在线且有存储空间时尝试退回。
+- **ME 输出接口升级**更名为 **ME 供料接口升级**，原有升级卡仍可使用。可以从 JEI 拖入物品进行标记，也可以手持装有流体或化学品的容器右键标记槽，选择容器内的材料。
+- **供料接口和样板供应升级可以同时安装。** 例如，化学灌注机可以由接口常备一种化学品，加工样板只写另一种。两张卡同时安装时，接口常备的材料最多占用各输入槽或储罐一半的容量。
+- 供料接口新增**自动下单**，默认关闭。开启后，网络里没有所需原料时，接口可以向合成 CPU 请求制作。只需要维持机器库存时，也可以单独安装供料接口。
 
-- 智能样板倍增的批量大小改为根据输入口剩余容量直接得出，不再反复翻倍试探。两种原料、18 个输入口时，一次容量探测由约 10 ms 降到约 1.5 µs（合成测量）。
-- 多种原料争抢同一批槽位时，不再把等价槽位的各种顺序都试一遍：9 个槽位时由约 4.4 ms 降到约 0.02 ms（合成测量）。
-- 合成 CPU 的批量改为根据 CPU 库存、任务进度和储能一次算出，不再反复试抽取。
-- 队列受阻时，只要机器输入没有变化就每 2 到 20 tick 重试一次，输入一变化立即恢复；网络无法接收产物时，输出同样退避。
-- 样板查找改用哈希集合；一次改动多个样板槽只重建一次供应器。
+#### 被动合成
 
-修复
+- 可为主产物设置库存下限和上限。低于下限开始生产，达到上限停止投料。机器里正在加工的数量也会计入目标，减少重复生产。
+- 可设置原料保留量，并选择轮流执行、按槽位顺序执行或优先补充库存最少的产物。
+- 每台机器最多安装四张被动合成卡，倍率上限依次为 **64×、128×、256×、512×**。原料或空间不足时，能做几份就做几份。该倍率只影响被动合成。
+- 新增服务端选项 `passiveCraftingUsesEnergy`，开启后被动合成从网络取料会消耗 AE 能量，默认关闭。
 
-- 空机器无法接收的排队原料不再让机器永久忙碌：10 秒后原料退回 ME 网络并写入日志警告，对应的合成任务需要取消后重新下单（#29、#35）。
-- More Machine 的所有高级工厂升级时都会保留样板和 ME 状态（#32）。
-- 破坏含有 ME 内容的机器不再崩溃（#33）。
-- 在工作台用 ME 工厂安装器升级机器时，保留其内容物、能量、升级和设置。
-- ME 合金机、固化仓、热力控制器和化学混合器：在界面中放入的样板现在能被样板供应器读到。
-  更新前放入的样板会从旧存档或旧物品中恢复。
-- 样板页数为 8 页或更多且未安装 Evolved Mekanism 时，重新加载机器不再把样板复制进机器自身的槽位。
-- 42 种独立 ME 机器的自定义名称现在会显示在样板访问终端中。
-- 所有 ME 机器的智能倍增按钮都显示真实状态。
-- 装有 ME 升级的第三方机器被破坏并重新放置后，保留排队原料、接口库存和设置。
-- 修改样板页数后，以物品形式存放的机器不再丢失库存。
-- ME 机器会响应红石变化、输出比较器信号、在被挖掘时遵守私有安全设置，并像 Mekanism 机器一样在被破坏时释放辐射。
-- ME 工厂安装器拒绝升级存有放射性化学品的机器。
-- 回旋式气液转换机会跟随配置卡或电脑修改的模式。
-- Evolved Mekanism Extras 合金工厂的第二个额外输入口可供样板使用。
+#### 操作与修复
 
-代码结构
-
-- ME 方块共用一份生命周期实现，不再在约 90 个类里各写一遍。
-- 移除没有任何已注册方块使用的通用机器类和十个工具机器类。
-
-已有存档数据和公开 API 均未改变。新增了几个网络数据包，客户端和服务端需要一起更新。安装配方改用新类型 `mekenergistics:machine_installation`。
+- 样板窗口、供料接口和 Jade 会显示机器等待的原因。记忆卡也能复制被动合成设置、供料标记和自动下单开关。
+- 红石控制关闭机器时，被动合成和供料会暂停。产物和取消标记的库存仍可退回网络，脉冲模式不受影响。
+- 修复样板页数达到 8 页时重新加载可能复制样板、调整页数后机器物品丢失库存，以及拆除带有 ME 内容的机器时崩溃的问题（#33）。
+- 支持的工厂提升等级时会保留样板和 ME 设置（#32）。Evolved Mekanism Extras 合金工厂的第二个额外输入槽也可接收样板原料。
 
 ## 3.1.0
 

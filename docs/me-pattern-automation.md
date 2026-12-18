@@ -1,5 +1,7 @@
 # ME Pattern Automation SPI (API v1)
 
+[中文](me-pattern-automation.zh.md) · [Project README](../README.md)
+
 Stable first-party SPI from Mek Energistics. Third-party Mekanism machines implement it to receive **ME pattern-provider, passive-crafting, and supply-interface upgrades** on the original block. You do not ship a separate ME block variant, and you must not put AE2 types in the SPI signatures.
 
 Public types:
@@ -22,7 +24,8 @@ After you implement the interface and register the block, Mek Energistics:
 - Adds the ME pattern-provider, passive-crafting, and supply-interface cards
 - Attaches pattern slots during `TileEntityMekanism` construction (subclass `getInitialInventory` overrides still receive them)
 - Registers `AECapabilities.IN_WORLD_GRID_NODE_HOST` so AE cables discover the host (NeoForge AE2 does not use `instanceof IInWorldGridNodeHost`)
-- Encodes patterns from your declared item / fluid / chemical surfaces, inserts ingredients, and returns outputs to the ME network
+- Publishes encoded patterns through AE2’s native `PatternProviderLogic`. The provider shares the machine’s pattern slots and delivers ingredients to eligible item, extra, fluid and chemical inputs in the same block.
+- Leaves recipe selection and processing to the machine and returns products according to its output settings. The host does not scale CPU submissions. Keep the upgrade installed until AE2 finishes sending pending inputs.
 - Strips persistent and manual-only surfaces from pattern I/O even if they were also listed as pattern slots
 
 ## What you must not do

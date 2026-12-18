@@ -39,7 +39,7 @@ Mek Energistics 使用 NeoForge 原生模组配置页面：在 Mods 列表中选
 | 模组 | 最低版本 | 说明 |
 | --- | --- | --- |
 | Minecraft | 1.21.1 | |
-| NeoForge | 21.1.238 | |
+| NeoForge | 21.1.265 | |
 | Applied Energistics 2 | 19.2.17 | AE 网络、频道、能源和样板供应能力 |
 | Mekanism | 10.7.19 | 原版机器、配方、GUI 和工厂体系 |
 | Applied Mekanistics | 1.6.3 | 化学品 AE Key 支持 |
@@ -68,11 +68,13 @@ Mek Energistics 使用 NeoForge 原生模组配置页面：在 Mods 列表中选
 4. 在 AE 终端下单。
 5. 机器会接收原料、执行对应 Mekanism 配方，并根据配置返回产物。
 
+AE2 合成任务的投料数量由合成 CPU 决定。被动合成倍率只影响被动合成升级，不会再次放大 CPU 交付的原料。
+
 ## ME 升级卡
 
 在 Mekanism 机器的原生升级槽中安装以下升级卡：
 
-- **ME 样板供应升级**：添加机器内置样板总成。
+- **ME 样板供应升级**：使用 AE2 原生样板供应器把原料送入当前机器，包含可接收原料的额外槽。机器按自己的配方加工。拆卡前请取出样板，并等待待发送原料处理完毕。
 - **ME 被动合成升级**：需先安装样板供应升级；按间隔直接从 ME 存储提交已安装的样板（间隔 1–72000 tick，单次倍率 1–64；最多装 4 张，每多一张上限翻倍，最高 512）。可设库存目标：低于一个数量时开始，达到另一个数量时停止；可为原料设保留数量；样板可轮流、按顺序或按库存最缺优先执行。
 - **ME 供料接口升级**：从 ME 存储为机器保持指定物品、流体和化学品的库存。开启自动下单后，会为网络中没有的材料请求合成。与样板供应升级同时安装时，接口常备一部分原料（如催化剂或化学品），样板只需写其余原料；此时每个输入只保留设定的数量，且最多占一半容量，因此自己写了该原料的样板也能放入。只装接口升级时不运行样板，也不能装被动合成升级。接口中仍有库存时无法拆除。
 
@@ -83,9 +85,11 @@ Mek Energistics 使用 NeoForge 原生模组配置页面：在 Mods 列表中选
 | 附属模组机器不接受 ME 升级卡 | 在日志中搜索 `Mek Energistics integration ... disabled`，说明当前附属模组版本不受支持。 |
 | 日志出现 `Skipping invalid encoded pattern` | 该样板已无法解码（例如配方被数据包移除），请重新编码。 |
 
-## 构建
+## 构建与开发环境
+
+使用 JDK 21 和仓库自带的 Gradle Wrapper。Gradle 管理 Maven 依赖。本地模组 JAR 统一放在 `run/mods/`，每个模组只保留一个版本。对 `build.gradle` 中列出的本地覆盖项，Gradle 按文件名前缀选择编译依赖，NeoForge 直接从该目录加载模组。更新时请核对文件名前缀，避免同时加载 Maven 版本。本地 JAR 不随发布包分发。
 
 ```powershell
 .\gradlew.bat build --no-problems-report                  # 编译、打包
-.\gradlew.bat runClient -Pmekenergistics.debugRuns=true   # 以 DEBUG 日志启动客户端
+.\gradlew.bat runClient "-Pmekenergistics.debugRuns=true"   # 以 DEBUG 日志启动客户端
 ```

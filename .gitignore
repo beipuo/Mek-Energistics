@@ -1,67 +1,42 @@
-### Gradle ###
-.gradle
-build/
+# Local build and runtime
+/.gradle/
+/build/
+/run/
+/Temp/
+/archiv/
+/src/generated/**/.cache/
+*.jar
 !gradle/wrapper/gradle-wrapper.jar
-!**/src/**/build/
 
-### IntelliJ IDEA ###
-.idea/
+# IDE and local tools
+/.idea/
+/.run/
+/.eclipse/
+/.vscode/
+/.settings/
+/.apt_generated/
+/.classpath
+/.factorypath
+/.project
+/.springBeans
+/.sts4-cache/
+/out/
+/bin/
 *.iws
 *.iml
 *.ipr
-out/
-!**/src/**/out/
-
-.run/
-
-### Eclipse ###
-.apt_generated
-.classpath
-.eclipse/
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
-bin/
-!**/src/**/bin/
-
-### VS Code ###
-.vscode/
-
-### Mac OS ###
-.DS_Store
-
-### Minecraft Modding ###
-run/
-!**/src/**/run/
-**/src/generated/**/.cache/
-repo/
-!**/src/**/repo/
-
-### Dev client / server logs ###
-logs/
-*.log
-*.log.gz
-*.err.log
-
-### Project ###
-docs/kubejs-recipe-customization.md
-docs/multiblock-design-notes.md
-docs/PLAN2.md
-extendedae_plus.mixins.json
-libs/
-
-### Local tools and diagnostics ###
 /.claude/settings.local.json
 /.omo/
 /.codegraph
-/.dsh-*
-/.tmp-*/
-/$null
-/fsck.tmp
+.DS_Store
 
-### Local test instances and preserved work ###
-/standalone-test/
-/outputs/
-/archive/local-only/
+# Logs and JVM diagnostics
+/logs/
+*.log
+*.log.gz
+hs_err_pid*
+replay_pid*
+*.hprof
+
+# Keep project documentation visible even with local directory exclusions.
+!/docs/
