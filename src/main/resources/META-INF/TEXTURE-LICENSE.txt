@@ -1,0 +1,22 @@
+Mek Energistics — Texture License
+
+All texture files under the following paths, including their subdirectories,
+are licensed under Creative Commons Attribution-NonCommercial-ShareAlike 3.0
+Unported (CC BY-NC-SA 3.0):
+
+  assets/mekenergistics/textures/
+  mek_energistics_pack/assets/mekenergistics/textures/
+
+License: https://creativecommons.org/licenses/by-nc-sa/3.0/
+Legal code: https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode
+
+Mek Energistics textures and modifications: (c) 2026 Mek Energistics contributors
+Source: https://github.com/beipuo/Mek-Energistics
+
+For textures incorporating artwork from Applied Energistics 2, the original
+artwork remains credited to (c) 2020 Ridanisaurus Rid and (c) 2013–2020
+AlgorithmX2 et al. under CC BY-NC-SA 3.0. Adaptations for Mek Energistics
+include ME upgrade icons and interface graphics.
+Upstream: https://github.com/AppliedEnergistics/Applied-Energistics-2
+
+This notice applies only to textures. The project's software remains MIT licensed.

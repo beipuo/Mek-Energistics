@@ -95,3 +95,7 @@ Use JDK 21 and the Gradle wrapper included in this repository. Gradle manages Ma
 .\gradlew.bat build --no-problems-report                  # compile and package
 .\gradlew.bat runClient "-Pmekenergistics.debugRuns=true"   # client with DEBUG logging
 ```
+
+## License
+
+The code is licensed under [MIT](LICENSE). Textures in the default and optional resource packs use [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/). See the [texture credits](src/main/resources/META-INF/TEXTURE-LICENSE.txt).

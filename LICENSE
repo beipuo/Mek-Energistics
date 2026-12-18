@@ -1,3 +1,7 @@
+The MIT License below excludes texture files in the default and bundled
+resource packs. Those textures are licensed under CC BY-NC-SA 3.0 Unported.
+See src/main/resources/META-INF/TEXTURE-LICENSE.txt for scope and credits.
+
 MIT License
 
 Copyright (c) 2026 Mek Energistics

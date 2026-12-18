@@ -93,3 +93,7 @@ AE2 合成任务的投料数量由合成 CPU 决定。被动合成倍率只影�
 .\gradlew.bat build --no-problems-report                  # 编译、打包
 .\gradlew.bat runClient "-Pmekenergistics.debugRuns=true"   # 以 DEBUG 日志启动客户端
 ```
+
+## 许可协议
+
+代码采用 [MIT 协议](LICENSE)。默认材质和内置可选材质包中的贴图采用 [CC BY-NC-SA 3.0（署名－非商业性使用－相同方式共享）](https://creativecommons.org/licenses/by-nc-sa/3.0/)。详见[材质许可与署名](src/main/resources/META-INF/TEXTURE-LICENSE.txt)。
