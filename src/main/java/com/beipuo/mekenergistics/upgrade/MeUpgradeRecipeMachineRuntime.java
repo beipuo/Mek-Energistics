@@ -44,8 +44,7 @@ public final class MeUpgradeRecipeMachineRuntime {
 
         @Override
         public boolean isPatternInventoryEmpty() {
-            return MeUpgradeRecipeMachineRuntime.this.machine.getRecipeAeSupport().getPatternSlots().stream()
-                    .allMatch(slot -> slot.getStack().isEmpty());
+            return MeUpgradeRecipeMachineRuntime.this.machine.getRecipeAeSupport().canRemovePatternProvider();
         }
 
         @Override

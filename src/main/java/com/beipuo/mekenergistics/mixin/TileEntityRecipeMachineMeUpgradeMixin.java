@@ -68,8 +68,7 @@ public abstract class TileEntityRecipeMachineMeUpgradeMixin implements MeUpgrade
     private MeUpgradeStateOwnerSupport mekenergistics$upgradeOwner() {
         if (this.mekenergistics$upgradeOwner == null) {
             this.mekenergistics$upgradeOwner = new MeUpgradeStateOwnerSupport(
-                    () -> mekenergistics$support().getPatternSlots().stream()
-                            .allMatch(slot -> slot.getStack().isEmpty()),
+                    () -> mekenergistics$support().canRemovePatternProvider(),
                     () -> mekenergistics$support().canRemoveInterfaceUpgrade(),
                     this::mekenergistics$onMeUpgradeStateChanged,
                     () -> mekenergistics$tile().supportsUpgrades() ? mekenergistics$tile().getComponent() : null);

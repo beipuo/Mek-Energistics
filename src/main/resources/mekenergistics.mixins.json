@@ -4,6 +4,8 @@
   "plugin": "com.beipuo.mekenergistics.mixin.MekEnergisticsMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "ae2.InternalPatternProviderMixin",
+    "ae2.PatternProviderWorkAccessor",
     "UpgradeMixin",
     "UpgradeUtilsMixin",
     "UpgradePersistenceMixin",

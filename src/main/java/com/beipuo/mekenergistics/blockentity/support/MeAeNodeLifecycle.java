@@ -1,5 +1,6 @@
 package com.beipuo.mekenergistics.blockentity.support;
 
+import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.GridHelper;
 import appeng.api.networking.IGrid;
@@ -9,17 +10,23 @@ import appeng.api.networking.IManagedGridNode;
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.crafting.ICraftingRequester;
 import appeng.api.networking.ticking.IGridTickable;
+import appeng.helpers.patternprovider.PatternProviderLogic;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MePatternIoOwner;
+import com.beipuo.mekenergistics.mixin.ae2.PatternProviderWorkAccessor;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import mekanism.common.tile.base.TileEntityMekanism;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Owns the AE grid-node lifecycle of an {@link AbstractMeAeSupport} owner: the managed main node,
@@ -34,6 +41,9 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
     private final Runnable rebuildPatternCache;
     private final ICraftingRequester requester;
 
+    private static final String PROVIDER_STATE = "InternalPatternProvider";
+    private PatternProviderLogic provider;
+    private CompoundTag retainedProviderData;
     private IManagedGridNode mainNode;
     private NodeState nodeState = NodeState.NEW;
     private CompoundTag retainedNodeData;
@@ -93,12 +103,21 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
             this.nodeState = NodeState.NEW;
         }
         if (this.nodeState == NodeState.NEW) {
-            // AE2 installs its own services in the logic constructor. Register the machine host
-            // and unified ticker last, before creating the live node (also on reconnection).
-            ICraftingProvider provider = this.owner instanceof MeAeMachine machine
-                    ? new MeMachinePatternProvider(this.mainNode, machine) : this.owner;
-            this.mainNode.addService(ICraftingProvider.class, provider)
-                    .addService(ICraftingRequester.class, this.requester)
+            // The native constructor registers the actual ICraftingProvider. Only the ticker
+            // is shared with the machine, which also returns outputs and stocks the interface.
+            if (this.owner instanceof MeAeMachine machine) {
+                int priority = machine.getPatternPriority();
+                this.provider = new MeMachinePatternProvider(this.mainNode, machine).getLogic();
+                if (this.retainedProviderData != null) {
+                    this.provider.readFromNBT(this.retainedProviderData, level.registryAccess());
+                    this.retainedProviderData = null;
+                } else if (priority != 0) {
+                    this.provider.setPriority(priority);
+                }
+            } else {
+                this.mainNode.addService(ICraftingProvider.class, this.owner);
+            }
+            this.mainNode.addService(ICraftingRequester.class, this.requester)
                     .addService(IGridTickable.class, this.tickerFactory.get());
             this.mainNode.setInWorldNode(true);
             if (this.owner.getMachine().isMekmmLargeMachine()) {
@@ -170,6 +189,10 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
             }
         }
         this.largeMachinePortNodes.clear();
+        if (this.provider != null && level != null) {
+            this.retainedProviderData = providerState(level.registryAccess());
+            this.provider = null;
+        }
         this.mainNode.destroy();
         this.nodeState = NodeState.DESTROYED;
     }
@@ -219,6 +242,57 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
             result.put(TAG_NODE, source.getCompound(TAG_NODE).copy());
         }
         return result;
+    }
+
+    private CompoundTag providerState(HolderLookup.Provider registries) {
+        if (provider == null) return retainedProviderData;
+        CompoundTag state = new CompoundTag();
+        provider.writeToNBT(state, registries);
+        // The machine persists its own slots, including slots hidden by a page-count change.
+        state.remove("patterns");
+        return state;
+    }
+
+    void saveProvider(CompoundTag tag, HolderLookup.Provider registries) {
+        CompoundTag state = providerState(registries);
+        if (state != null) tag.put(PROVIDER_STATE, state.copy());
+        else tag.remove(PROVIDER_STATE);
+    }
+
+    void loadProvider(CompoundTag tag, HolderLookup.Provider registries) {
+        retainedProviderData = tag.contains(PROVIDER_STATE) ? tag.getCompound(PROVIDER_STATE).copy() : null;
+        if (provider != null) {
+            // AE2 appends restored send-list entries. Loading a live machine must replace them.
+            provider.clearContent();
+            if (retainedProviderData != null) provider.readFromNBT(retainedProviderData, registries);
+            retainedProviderData = null;
+        }
+    }
+
+    int providerPriority(int fallback) {
+        if (provider != null) return provider.getPriority();
+        return retainedProviderData != null && retainedProviderData.contains("priority")
+                ? retainedProviderData.getInt("priority") : fallback;
+    }
+
+    boolean hasProviderWork() {
+        if (provider != null) return ((PatternProviderWorkAccessor) provider).mekenergistics$hasWork();
+        return retainedProviderData != null && (!retainedProviderData.getList("sendList", Tag.TAG_COMPOUND).isEmpty()
+                || !retainedProviderData.getList("returnInv", Tag.TAG_COMPOUND).isEmpty());
+    }
+
+    boolean processProviderWork() {
+        if (provider == null || !hasProviderWork()) return false;
+        boolean changed = ((PatternProviderWorkAccessor) provider).mekenergistics$doWork();
+        if (changed) owner.saveChanges();
+        return changed;
+    }
+
+    @Nullable
+    List<IPatternDetails> refreshProviderPatterns() {
+        if (provider == null) return null;
+        provider.updatePatterns();
+        return provider.getAvailablePatterns();
     }
 
     void markCraftingUpdatePending() {

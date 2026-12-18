@@ -265,6 +265,15 @@ public record MeInputLayout(List<? extends MeInputPort> ports,
         return supplied;
     }
 
+    public boolean containsAny(Set<AEKey> keys) {
+        for (MeInputPort port : allPorts()) {
+            for (AEKey key : keys) {
+                if (port.held(key) > 0) return true;
+            }
+        }
+        return false;
+    }
+
     private List<? extends MeInputPort> allPorts() {
         if (!this.ports.isEmpty()) {
             return this.ports;

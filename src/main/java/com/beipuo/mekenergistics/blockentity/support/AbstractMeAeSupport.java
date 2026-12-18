@@ -47,6 +47,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import me.ramidzkh.mekae2.ae2.MekanismKey;
+import mekanism.api.Action;
 import mekanism.api.chemical.ChemicalStack;
 import mekanism.api.chemical.IChemicalTank;
 import mekanism.api.energy.IEnergyContainer;
@@ -297,6 +298,34 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         return changed;
     }
 
+    long insertProviderInput(AEKey key, long amount, Actionable mode) {
+        if (amount <= 0 || !getMainNode().isActive() || isInterfaceOnly() || isPatternBusy()) return 0;
+        long accepted = patternInputLayout().supply(key, amount, amount, null,
+                mode == Actionable.SIMULATE ? Action.SIMULATE : Action.EXECUTE);
+        if (mode == Actionable.MODULATE && accepted > 0) {
+            owner.saveChanges();
+            alertAeTicker();
+        }
+        return accepted;
+    }
+
+    boolean containsProviderInput(Set<AEKey> keys) {
+        return patternInputLayout().containsAny(keys);
+    }
+
+    boolean deliverProviderInputs(List<GenericStack> stacks) {
+        if (!getMainNode().isActive() || isInterfaceOnly() || isPatternBusy()) return false;
+        KeyCounter[] inputs = new KeyCounter[stacks.size()];
+        for (int i = 0; i < inputs.length; i++) {
+            GenericStack stack = stacks.get(i);
+            inputs[i] = new KeyCounter();
+            inputs[i].add(stack.what(), stack.amount());
+        }
+        if (!routePatternInputs(null, inputs)) return false;
+        alertAeTicker();
+        return true;
+    }
+
     private boolean processLegacyRefunds() {
         if (!this.legacyRefunds.hasPending()) return false;
         boolean changed = this.legacyRefunds.refundPending(
@@ -478,14 +507,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     }
 
     public final int getPatternPriority() {
-        return this.patternPriority;
-    }
-
-    final void setPatternPriority(int priority) {
-        if (this.patternPriority == priority) return;
-        this.patternPriority = priority;
-        requestCraftingUpdate();
-        this.owner.saveChanges();
+        return this.nodeLifecycle.providerPriority(this.patternPriority);
     }
 
     public final String getPatternTerminalName() {
@@ -608,7 +630,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     /** Called when an ME upgrade was installed or removed. */
     public final void onUpgradesChanged() {
         // With the interface card the node stays while the pattern provider card comes or goes.
-        this.nodeLifecycle.requestCraftingUpdate();
+        rebuildPatternCache(false);
         alertAeTicker();
     }
 
@@ -624,10 +646,14 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         return this.interfaceStock.hasRecovery();
     }
 
-    /** True when uninstalling the interface upgrade cannot orphan stocked or buffered items. */
+    public final boolean canRemovePatternProvider() {
+        return !this.nodeLifecycle.hasProviderWork()
+                && this.patternSlots.stream().allMatch(slot -> slot.getStack().isEmpty());
+    }
+
     /** Items held outside the machine's own inventory, which a plain block drop would not carry. */
     final boolean holdsBufferedItems() {
-        return this.legacyRefunds.hasSavedData() || !this.interfaceStock.isEmpty()
+        return this.nodeLifecycle.hasProviderWork() || this.legacyRefunds.hasSavedData() || !this.interfaceStock.isEmpty()
                 || this.passiveCraftingSettings.hasRecoverableRemainders() || !this.hiddenPatternSlotTags.isEmpty();
     }
 
@@ -938,19 +964,23 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             this.nodeLifecycle.markCraftingUpdatePending();
             return;
         }
+        this.patternCacheNeedsRebuild = false;
+        // Reuse the exact objects published by AE2. Only decode locally before node creation
+        // or on the client, where no native grid service exists.
+        var published = this.nodeLifecycle.refreshProviderPatterns();
         clearPatterns();
-        for (BasicInventorySlot patternSlot : this.patternSlots) {
-            ItemStack stack = patternSlot.getStack();
-            if (!stack.isEmpty()) {
+        if (published != null) {
+            published.forEach(this::addPattern);
+        } else {
+            for (BasicInventorySlot patternSlot : this.patternSlots) {
+                ItemStack stack = patternSlot.getStack();
+                if (stack.isEmpty()) continue;
                 IPatternDetails pattern = MePatternDecodeHelper.safeDecode(stack, this.ownerTile.getLevel(),
                         this.ownerTile.getBlockPos(), patternOwnerName());
-                if (pattern != null) {
-                    addPattern(pattern);
-                }
+                if (pattern != null) addPattern(pattern);
             }
+            requestCraftingUpdate();
         }
-        this.patternCacheNeedsRebuild = false;
-        requestCraftingUpdate();
         if (saveChanges) {
             this.owner.saveChanges();
         }
@@ -1013,7 +1043,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     }
 
     public final void save(CompoundTag tag, HolderLookup.Provider registries) {
-        tag.putInt("PatternPriority", this.patternPriority);
+        tag.putInt("PatternPriority", getPatternPriority());
         this.passiveCraftingSettings.save(tag, registries);
         this.interfaceStock.save(tag, registries);
         tag.putBoolean(TAG_TERMINAL_VISIBLE, this.visibleInPatternAccessTerminal);
@@ -1033,6 +1063,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
                 tag.put(key, this.hiddenPatternSlotTags.get(key).copy());
             }
         }
+        this.nodeLifecycle.saveProvider(tag, registries);
         this.legacyRefunds.save(tag, registries);
     }
 
@@ -1103,6 +1134,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         } finally {
             this.updatingPatternSlots = nested;
         }
+        this.nodeLifecycle.loadProvider(tag, registries);
         this.legacyRefunds.load(tag, registries);
         // Block entities can be deserialized before they have a level. Decode the
         // restored patterns after the managed node is created on the first tick.
@@ -1165,9 +1197,13 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
      */
     private boolean aeTickerAwake;
 
+    private boolean hasTickerWork() {
+        return legacyRefunds.hasPending() || nodeLifecycle.hasProviderWork() || hasAeOutputWork();
+    }
+
     /** Wakes the AE ticker if work is pending and it may be asleep. Cheap enough for every tick. */
     protected final void wakeAeTickerIfIdle() {
-        if (!this.aeTickerAwake && (this.legacyRefunds.hasPending() || hasAeOutputWork())) {
+        if (!this.aeTickerAwake && hasTickerWork()) {
             this.aeTickerAwake = true;
             alertAeTicker();
         }
@@ -1187,7 +1223,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     private final class AeTicker implements IGridTickable {
         @Override
         public TickingRequest getTickingRequest(IGridNode node) {
-            boolean hasWork = legacyRefunds.hasPending() || hasAeOutputWork();
+            boolean hasWork = hasTickerWork();
             aeTickerAwake = hasWork;
             return new TickingRequest(1, MAX_IDLE_TICK_RATE, !hasWork);
         }
@@ -1200,8 +1236,8 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             }
             boolean progressed = processLegacyRefunds();
             progressed |= processAeOutputWork();
-            TickRateModulation rate = nextTickRate(progressed,
-                    legacyRefunds.hasPending() || hasAeOutputWork());
+            progressed |= nodeLifecycle.processProviderWork();
+            TickRateModulation rate = nextTickRate(progressed, hasTickerWork());
             aeTickerAwake = rate != TickRateModulation.SLEEP;
             return rate;
         }
