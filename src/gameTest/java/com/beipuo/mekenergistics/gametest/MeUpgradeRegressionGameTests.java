@@ -10,7 +10,6 @@ import appeng.blockentity.networking.EnergyCellBlockEntity;
 import appeng.core.definitions.AEBlocks;
 import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.item.MeInstallerUpgradeHandler;
 import net.minecraft.core.component.DataComponents;
 import com.beipuo.mekenergistics.blockentity.support.MeNetworkEnergyHelper;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwner;
@@ -51,12 +50,7 @@ public final class MeUpgradeRegressionGameTests {
 
     @GameTest(template = "empty_3x3x3", timeoutTicks = 120)
     public static void nativeTierInstallersPreservePatterns(GameTestHelper helper) {
-        tierUpgrade(helper, false);
-    }
-
-    @GameTest(template = "empty_3x3x3", timeoutTicks = 120)
-    public static void meTierInstallersPreservePatterns(GameTestHelper helper) {
-        tierUpgrade(helper, true);
+        tierUpgrade(helper);
     }
 
     @GameTest(template = "empty_3x3x3", timeoutTicks = 120)
@@ -97,12 +91,12 @@ public final class MeUpgradeRegressionGameTests {
         }).thenSucceed();
     }
 
-    private static void tierUpgrade(GameTestHelper helper, boolean nativeMe) {
-        place(helper, nativeMe ? "mekenergistics:me_basic_enriching_factory" : "mekanism:basic_enriching_factory");
+    private static void tierUpgrade(GameTestHelper helper) {
+        place(helper, "mekanism:basic_enriching_factory");
         helper.setBlock(POWER, AEBlocks.CREATIVE_ENERGY_CELL.block());
         ItemStack pattern = pattern(Items.IRON_ORE, Items.IRON_INGOT);
         helper.startSequence().thenExecuteAfter(1, () -> {
-            if (!nativeMe) install(helper);
+            install(helper);
             var slots = machine(helper).getPatternSlots();
             slots.getFirst().setStack(pattern.copy());
             slots.getLast().setStack(pattern(Items.GOLD_ORE, Items.GOLD_INGOT));
@@ -113,14 +107,11 @@ public final class MeUpgradeRegressionGameTests {
             for (String tier : List.of("advanced", "elite", "ultimate")) {
                 ItemStack installer = new ItemStack(item("mekanism:" + tier + "_tier_installer"));
                 var pos = helper.absolutePos(MACHINE);
-                boolean upgraded = nativeMe
-                        ? MeInstallerUpgradeHandler.tryUpgrade(installer, helper.getBlockState(MACHINE),
-                                helper.getLevel(), pos, player).consumesAction()
-                        : installer.getItem().useOn(new UseOnContext(helper.getLevel(), player, InteractionHand.MAIN_HAND,
+                boolean upgraded = installer.getItem().useOn(new UseOnContext(helper.getLevel(), player, InteractionHand.MAIN_HAND,
                                 installer, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false))).consumesAction();
                 helper.assertTrue(upgraded, tier + " installer failed");
                 helper.assertTrue(installer.isEmpty(), "installer was not consumed exactly once");
-                var expected = ResourceLocation.parse((nativeMe ? "mekenergistics:me_" : "mekanism:") + tier + "_enriching_factory");
+                var expected = ResourceLocation.parse("mekanism:" + tier + "_enriching_factory");
                 helper.assertTrue(BuiltInRegistries.BLOCK.getKey(helper.getBlockState(MACHINE).getBlock()).equals(expected),
                         "wrong tier after installer: " + expected);
                 assertPatterns(helper, pattern);
@@ -131,49 +122,6 @@ public final class MeUpgradeRegressionGameTests {
             helper.assertTrue(machine(helper).getAvailablePatterns().size() == 2, "upgraded patterns were not published");
             helper.assertTrue(!machine(helper).isSmartPatternMultiplicationEnabled(), "ME configuration was reset");
         }).thenSucceed();
-    }
-
-    @GameTest(template = "empty_3x3x3")
-    public static void carriedMeMachineEncodesAndRestores(GameTestHelper helper) {
-        carriedMachine(helper, "mekenergistics:me_metallurgic_infuser");
-    }
-
-    @GameTest(template = "empty_3x3x3")
-    public static void carriedMeFactoryEncodesAndRestores(GameTestHelper helper) {
-        carriedMachine(helper, "mekenergistics:me_basic_enriching_factory");
-    }
-
-    @GameTest(template = "empty_3x3x3")
-    public static void destroyingFilledCrushingFactoryDropReleasesInventory(GameTestHelper helper) {
-        place(helper, "mekenergistics:me_ultimate_crushing_factory");
-        helper.startSequence().thenExecuteAfter(1, () -> {
-            var factory = (TileEntityFactory<?>) tile(helper);
-            var input = factory.getInventorySlots(null).stream()
-                    .filter(FactoryInputInventorySlot.class::isInstance)
-                    .findFirst().orElseThrow();
-            input.setStack(new ItemStack(Items.COBBLESTONE, 17));
-            var level = helper.getLevel();
-            var pos = helper.absolutePos(MACHINE);
-            var state = helper.getBlockState(MACHINE);
-            var stack = net.minecraft.world.level.block.Block.getDrops(state, level, pos, factory).stream()
-                    .filter(drop -> drop.is(state.getBlock().asItem())).findFirst().orElseThrow();
-            // Round-trip the drop to exercise the same components as a saved item entity.
-            stack = ItemStack.parse(level.registryAccess(), stack.save(level.registryAccess())).orElseThrow();
-            helper.setBlock(MACHINE, net.minecraft.world.level.block.Blocks.AIR);
-            var drop = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
-            level.addFreshEntity(drop);
-            drop.hurt(level.damageSources().generic(), 10);
-            helper.assertTrue(drop.isRemoved(), "machine drop survived lethal damage");
-            int released = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(1),
-                    entity -> entity.getItem().is(Items.COBBLESTONE)).stream()
-                    .mapToInt(entity -> entity.getItem().getCount()).sum();
-            helper.assertTrue(released == 17, "destroyed factory released " + released + " of 17 input items");
-        }).thenSucceed();
-    }
-
-    @GameTest(template = "empty_3x3x3")
-    public static void carriedMeMekmmFactoryEncodesAndRestores(GameTestHelper helper) {
-        carriedMachine(helper, "mekenergistics:me_basic_recycling_factory");
     }
 
     @GameTest(template = "empty_3x3x3")
@@ -221,24 +169,6 @@ public final class MeUpgradeRegressionGameTests {
                 "encoded machine lost its pattern on placement");
         helper.assertTrue(!machine(helper).isSmartPatternMultiplicationEnabled(), "encoded machine lost its ME configuration");
 
-        data.remove("id");
-        data.putString("RegressionSentinel", "preserved");
-        ItemStack legacy = decoded.copy();
-        legacy.set(DataComponents.BLOCK_ENTITY_DATA,
-                net.minecraft.world.item.component.CustomData.of(data));
-        helper.setBlock(MACHINE, net.minecraft.world.level.block.Blocks.AIR);
-        helper.setBlock(MACHINE, state);
-        state.getBlock().setPlacedBy(helper.getLevel(), helper.absolutePos(MACHINE), state, null, legacy);
-        helper.assertTrue(ItemStack.matches(machine(helper).getPatternSlots().getFirst().getStack(), pattern),
-                "legacy machine lost its pattern on placement");
-        helper.assertTrue(!machine(helper).isSmartPatternMultiplicationEnabled(), "legacy machine lost its ME configuration");
-        ItemStack repaired = ItemStack.parse(registries, legacy.save(registries)).orElseThrow();
-        helper.assertTrue(repaired.get(DataComponents.BLOCK_ENTITY_DATA).copyTag()
-                .getString("RegressionSentinel").equals("preserved"), "legacy repair discarded unrelated data");
-        com.beipuo.mekenergistics.blockentity.support.MePatternSlotTransfer.saveToItemStack(tile(helper), registries, repaired);
-        ItemStack.parse(registries, repaired.save(registries)).orElseThrow();
-        helper.assertTrue(repaired.get(DataComponents.BLOCK_ENTITY_DATA).copyTag()
-                .getString("RegressionSentinel").equals("preserved"), "saving discarded existing block entity data");
     }
 
     private static void assertPatterns(GameTestHelper helper, ItemStack pattern) {
@@ -255,18 +185,8 @@ public final class MeUpgradeRegressionGameTests {
     }
 
     @GameTest(template = "empty_3x3x3", timeoutTicks = 400)
-    public static void meInfuserAcceptsTwoItems(GameTestHelper helper) {
-        infuse(helper, "mekenergistics:me_metallurgic_infuser", false);
-    }
-
-    @GameTest(template = "empty_3x3x3", timeoutTicks = 400)
     public static void upgradedInfusingFactoryAcceptsTwoItems(GameTestHelper helper) {
         infuse(helper, "mekanism:basic_infusing_factory", true);
-    }
-
-    @GameTest(template = "empty_3x3x3", timeoutTicks = 400)
-    public static void meInfusingFactoryAcceptsTwoItems(GameTestHelper helper) {
-        infuse(helper, "mekenergistics:me_basic_infusing_factory", false);
     }
 
     private static void infuse(GameTestHelper helper, String block, boolean upgraded) {

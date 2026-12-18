@@ -9,7 +9,7 @@ displayName="${mod_name}"
 logoFile="icon.png"
 displayTest="MATCH_VERSION"
 description='''
-AE2 crafting-provider variants of Mekanism machines.
+ME pattern provider, passive crafting and supply interface upgrades for Mekanism and compatible addon machines.
 '''
 
 [[mixins]]

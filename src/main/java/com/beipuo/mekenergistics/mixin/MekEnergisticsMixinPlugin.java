@@ -208,21 +208,13 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
                     Gate.targets("data_energistics", DATA_COUNTED_PROVIDER, DATA_COUNTED_ADMISSION,
                             DATA_COUNTED_PREPARATION, DATA_TARGET_AVAILABILITY, DATA_DISPATCH_TARGET,
                             DATA_COUNTED_CAPACITY, DATA_COUNTED_TARGET, DATA_COUNTED_ROUTING_MODE)),
-            Map.entry(".dataenergistics.DataCountedFactoryCraftingProviderMixin",
-                    Gate.targets("data_energistics", DATA_COUNTED_PROVIDER, DATA_COUNTED_ADMISSION,
-                            DATA_COUNTED_PREPARATION, DATA_TARGET_AVAILABILITY, DATA_DISPATCH_TARGET,
-                            DATA_COUNTED_CAPACITY, DATA_COUNTED_TARGET, DATA_COUNTED_ROUTING_MODE)),
             Map.entry(".omnisequence.OmniBatchCraftingProviderMixin",
-                    Gate.targets("molecularmanipulator", OMNI_MOLECULAR_BATCH_PROVIDER, OMNI_COMPUTATION_CORE)),
-            Map.entry(".omnisequence.OmniBatchFactoryCraftingProviderMixin",
                     Gate.targets("molecularmanipulator", OMNI_MOLECULAR_BATCH_PROVIDER, OMNI_COMPUTATION_CORE)),
             Map.entry(".omnisequence.OmniManagedCraftingCpuMixin",
                     Gate.targets("molecularmanipulator", OMNI_MOLECULAR_BATCH_PROVIDER, OMNI_COMPUTATION_CORE)),
             Map.entry(".neoecoae.NeoEcoParallelCraftingProviderMixin",
                     Gate.targets("neoecoae", NEOECO_PARALLEL_PROVIDER)),
             Map.entry(".thunderbolt.ThunderboltBatchCraftingProviderMixin",
-                    Gate.targets("thunderbolt", THUNDERBOLT_BATCH_PROVIDER, THUNDERBOLT_DISPATCH_MODE)),
-            Map.entry(".thunderbolt.ThunderboltBatchFactoryCraftingProviderMixin",
                     Gate.targets("thunderbolt", THUNDERBOLT_BATCH_PROVIDER, THUNDERBOLT_DISPATCH_MODE)));
 
     @Override
@@ -264,8 +256,7 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
      * compatibility.
      */
     private static void reportBridgeState(String mixinClassName, boolean enabled) {
-        if (mixinClassName.endsWith(".dataenergistics.DataCountedCraftingProviderMixin")
-                || mixinClassName.endsWith(".dataenergistics.DataCountedFactoryCraftingProviderMixin")) {
+        if (mixinClassName.endsWith(".dataenergistics.DataCountedCraftingProviderMixin")) {
             if (!enabled && DATA_BRIDGE_STATE_REPORTED.add(false)) {
                 DataAbiGate.countedBridgeWarning(true,
                                 isClassPresent(DATA_COUNTED_PROVIDER),
@@ -273,7 +264,6 @@ public class MekEnergisticsMixinPlugin implements IMixinConfigPlugin {
                         .ifPresent(LOGGER::warn);
             }
         } else if (mixinClassName.endsWith(".omnisequence.OmniBatchCraftingProviderMixin")
-                || mixinClassName.endsWith(".omnisequence.OmniBatchFactoryCraftingProviderMixin")
                 || mixinClassName.endsWith(".omnisequence.OmniManagedCraftingCpuMixin")) {
             if (OMNI_BRIDGE_STATE_REPORTED.add(enabled)) {
                 if (enabled) {

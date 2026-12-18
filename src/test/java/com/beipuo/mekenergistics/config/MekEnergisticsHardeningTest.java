@@ -42,18 +42,15 @@ class MekEnergisticsHardeningTest {
         assertFalse(source.contains("ModConfig.Type.COMMON"),
                 "Container-sizing config must not sit on an unsynced COMMON spec");
         assertTrue(source.contains("ModConfig.Type.SERVER"), "Expected a SERVER spec");
-        assertTrue(source.contains("ModConfig.Type.CLIENT"), "Expected a CLIENT spec");
 
         int serverSpec = source.indexOf("private static ModConfigSpec buildServerSpec");
-        int clientSpec = source.indexOf("private static ModConfigSpec buildClientSpec");
-        assertTrue(serverSpec >= 0 && clientSpec > serverSpec, "Expected separate spec builders");
+        int clientSpec = source.indexOf("private static boolean serverReady");
+        assertTrue(serverSpec >= 0 && clientSpec > serverSpec, "Expected server spec builder");
         for (String synced : new String[] {"patternPages", "preferNetworkEnergy", "preferAppliedFluxNetworkFe"}) {
             int defined = source.indexOf("\"" + synced + "\"");
             assertTrue(defined > serverSpec && defined < clientSpec,
                     synced + " must be defined on the server spec");
         }
-        assertTrue(source.indexOf("\"hideJeiMachineVariants\"") > clientSpec,
-                "hideJeiMachineVariants is a display-only option and belongs on the client spec");
     }
 
     /**
@@ -221,8 +218,6 @@ class MekEnergisticsHardeningTest {
                 "Jade server lookup only walks BlockEntity superclasses");
         assertTrue(plugin.contains("BlockTile.class"),
                 "upgraded Mekanism blocks need a client component registration on their block superclass");
-        assertTrue(plugin.contains("MeMekanismMachineBlock.class"),
-                "dedicated ME machines need their separate client component registration");
         assertFalse(plugin.contains("registerBlockDataProvider(MeAeStatusDataProvider.INSTANCE, MeAeMachine.class"),
                 "Jade does not discover providers registered on BlockEntity interfaces");
 

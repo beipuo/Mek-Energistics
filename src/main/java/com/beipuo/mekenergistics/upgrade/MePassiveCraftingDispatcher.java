@@ -37,6 +37,10 @@ public final class MePassiveCraftingDispatcher {
 
         boolean submit(KeyCounter[] inputs);
 
+        default boolean submit(IPatternDetails pattern, KeyCounter[] inputs) {
+            return submit(inputs);
+        }
+
         /** Whether a recipe is running, so that room for a refused pattern will come free. */
         boolean isWorking();
 
@@ -97,7 +101,7 @@ public final class MePassiveCraftingDispatcher {
                 settings.recordRestored();
                 continue;
             }
-            if (machine.submit(inputs)) {
+            if (machine.submit(pattern, inputs)) {
                 // Another pattern may make the same output; it must see this submission.
                 contents = contents == null ? null : machine.contents();
                 submitted = true;

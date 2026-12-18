@@ -54,7 +54,6 @@ public abstract class TileEntityElectricMachineMeUpgradeMixin implements MeUpgra
     private MeUpgradeStateOwnerSupport mekenergistics$upgradeOwner() {
         if (this.mekenergistics$upgradeOwner == null) {
             this.mekenergistics$upgradeOwner = new MeUpgradeStateOwnerSupport(
-                    () -> false,
                     () -> mekenergistics$support().getPatternSlots().stream()
                             .allMatch(slot -> slot.getStack().isEmpty()),
                     () -> mekenergistics$support().canRemoveInterfaceUpgrade(),

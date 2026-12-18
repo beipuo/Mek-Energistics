@@ -24,7 +24,7 @@ public final class NeoEcoBatchCompat {
                 || owner.maxAcceptedPatternCopies(oneCopy) < craftCount) {
             return false;
         }
-        return owner.getPatternAeSupport().routeDataPatternInputs(inputTotal);
+        return owner.getPatternAeSupport().routeDataPatternInputs(patternDetails, inputTotal);
     }
 
     @Nullable

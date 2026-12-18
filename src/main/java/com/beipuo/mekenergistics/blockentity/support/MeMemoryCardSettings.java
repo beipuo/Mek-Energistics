@@ -19,9 +19,6 @@ import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.PlayerInternalInventory;
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
-import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
-import com.beipuo.mekenergistics.registry.ModBlocks;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.component.DataComponentMap;
@@ -186,9 +183,6 @@ public final class MeMemoryCardSettings {
         if (patternContainer instanceof MeAeMachine machine) {
             putMeSettings(settings, machine.getAeOutputMode(), machine.getCustomPatternTerminalName(),
                     machine.isVisibleInTerminal());
-        } else if (patternContainer instanceof MeFactoryAeMachine machine) {
-            putMeSettings(settings, machine.getAeOutputMode(), machine.getCustomPatternTerminalName(),
-                    machine.isVisibleInTerminal());
         }
         return Map.copyOf(settings);
     }
@@ -209,25 +203,10 @@ public final class MeMemoryCardSettings {
         Boolean terminalVisible = parseBoolean(settings.get(TERMINAL_VISIBLE));
         if (patternContainer instanceof MeAeMachine machine) {
             applyMeSettings(machine, outputMode, terminalName, terminalVisible);
-        } else if (patternContainer instanceof MeFactoryAeMachine machine) {
-            applyMeSettings(machine, outputMode, terminalName, terminalVisible);
         }
     }
 
     private static void applyMeSettings(MeAeMachine machine, AeOutputMode outputMode, String terminalName,
-            Boolean terminalVisible) {
-        if (outputMode != null) {
-            machine.setAeOutputMode(outputMode);
-        }
-        if (terminalName != null) {
-            machine.setCustomPatternTerminalName(terminalName);
-        }
-        if (terminalVisible != null) {
-            machine.setVisibleInPatternAccessTerminal(terminalVisible);
-        }
-    }
-
-    private static void applyMeSettings(MeFactoryAeMachine machine, AeOutputMode outputMode, String terminalName,
             Boolean terminalVisible) {
         if (outputMode != null) {
             machine.setAeOutputMode(outputMode);
@@ -328,25 +307,14 @@ public final class MeMemoryCardSettings {
     }
 
     private static Component sourceName(PatternContainer patternContainer) {
-        // All machines of the automation API share one identity although their recipes differ.
-        if (patternContainer instanceof MeAeMachine machine && patternContainer instanceof BlockEntity blockEntity
-                && machine.getMachine() == MeMekanismMachine.MEKANISM_MAGIC_AUTOMATION) {
-            return blockEntity.getBlockState().getBlock().getName();
-        }
-        if (patternContainer instanceof MeAeMachine meAeMachine) {
-            return Component.translatable(meAeMachine.getMachine().translationKey());
-        }
-        if (patternContainer instanceof MeFactoryAeMachine factoryAeMachine) {
-            return Component.translatable(factoryAeMachine.getMachine().translationKey());
-        }
-        if (patternContainer instanceof BlockEntity blockEntity) {
-            MeMekanismMachine machine = ModBlocks.getMachine(blockEntity.getBlockState().getBlock());
-            return machine == null ? blockEntity.getBlockState().getBlock().asItem().getDescription() : Component.translatable(machine.translationKey());
-        }
-        return Component.empty();
+        return patternContainer instanceof BlockEntity blockEntity
+                ? blockEntity.getBlockState().getBlock().getName() : Component.empty();
     }
 
     private static boolean isMePatternContainer(PatternContainer patternContainer) {
-        return patternContainer instanceof MeAeMachine || patternContainer instanceof MeFactoryAeMachine;
+        return patternContainer instanceof com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine machine
+                && machine.isMeUpgradeTarget()
+                && (machine.getAeOwnerTile().getLevel() == null || machine.getAeOwnerTile().getLevel().isClientSide()
+                        || machine.isMeUpgradeActive());
     }
 }

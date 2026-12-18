@@ -63,7 +63,7 @@ final class SmartPatternScheduler {
             boolean fed = false;
             while (attempt > 0 && attempts < budget) {
                 attempts++;
-                if (feeder.feed(request.toKeyCounters(attempt))) {
+                if (feeder.feed(request.definition(), request.toKeyCounters(attempt))) {
                     request.remove(attempt);
                     request.recordSuccessfulBatch(attempt);
                     changed = true;

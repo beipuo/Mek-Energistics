@@ -3,6 +3,8 @@ package com.beipuo.mekenergistics.client.overlay;
 import appeng.api.behaviors.ContainerItemStrategies;
 import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.stacks.AEFluidKey;
+import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AmountFormat;
 import appeng.api.stacks.GenericStack;
 import appeng.client.gui.me.common.StackSizeRenderer;
@@ -25,6 +27,10 @@ import mekanism.client.gui.IGuiWrapper;
 import mekanism.client.gui.element.button.MekanismButton;
 import mekanism.client.gui.element.button.MekanismImageButton;
 import mekanism.client.gui.element.slot.SlotType;
+import mekanism.client.gui.element.slot.GuiSlot;
+import mekanism.client.recipe_viewer.interfaces.IRecipeViewerGhostTarget.IGhostIngredientConsumer;
+import mekanism.api.chemical.ChemicalStack;
+import me.ramidzkh.mekae2.ae2.MekanismKey;
 import mekanism.client.gui.element.text.GuiTextField;
 import mekanism.client.gui.element.window.GuiWindow;
 import mekanism.client.render.IFancyFontRenderer.TextAlignment;
@@ -39,12 +45,14 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
@@ -103,11 +111,20 @@ public final class MeInterfaceWindowOverlay {
                 if (window instanceof MeInterfaceWindow interfaceWindow && interfaceWindow.matches(packet.pos())) {
                     interfaceWindow.applyState(packet.config(), packet.inventory());
                     interfaceWindow.autoCrafting = packet.autoCrafting();
-                    interfaceWindow.status = packet.status();
+                    interfaceWindow.status = visibleStatus(packet.status());
                     return;
                 }
             }
         });
+    }
+
+    private static Component visibleStatus(Component status) {
+        if (status.getContents() instanceof TranslatableContents translation
+                && (translation.getKey().equals("status.mekenergistics.missing")
+                        || translation.getKey().equals("status.mekenergistics.no_pattern_for"))) {
+            return Component.empty();
+        }
+        return status;
     }
 
     @SubscribeEvent
@@ -153,7 +170,13 @@ public final class MeInterfaceWindowOverlay {
     public static boolean isInterfaceOnly(Screen screen) {
         return screen instanceof GuiMekanism<?> gui && gui.getMenu() instanceof MekanismTileContainer<?> container
                 && container.getTileEntity() instanceof MeAeMachine machine
+                && canRunInterface(machine)
                 && machine.getRecipeAeSupport().getClientMachineMode() == MeMachineMode.OUTPUT_INTERFACE;
+    }
+
+    private static boolean canRunInterface(MeAeMachine machine) {
+        return machine instanceof com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine upgradeable
+                && upgradeable.isMeUpgradeTarget();
     }
 
     public static Rect2i jeiButtonArea(GuiMekanism<?> gui) {
@@ -165,7 +188,7 @@ public final class MeInterfaceWindowOverlay {
         if (!(screen instanceof GuiMekanism<?> gui) || !(gui.getMenu() instanceof MekanismTileContainer<?> container)) {
             return null;
         }
-        if (!(container.getTileEntity() instanceof MeAeMachine machine)) {
+        if (!(container.getTileEntity() instanceof MeAeMachine machine) || !canRunInterface(machine)) {
             return null;
         }
         AbstractMeAeSupport<?> support = machine.getRecipeAeSupport();
@@ -250,6 +273,21 @@ public final class MeInterfaceWindowOverlay {
             for (int i = 0; i < CONFIG_SLOTS; i++) {
                 this.config.add(null);
                 this.inventory.add(null);
+                int slot = i;
+                addChild(new GuiSlot(SlotType.NORMAL, gui, relativeX + 8 + slot * 18,
+                        relativeY + CONFIG_ROW_Y).setGhostHandler(new IGhostIngredientConsumer() {
+                    @Override
+                    public Object supportedTarget(Object ingredient) {
+                        return ghostStack(ingredient);
+                    }
+
+                    @Override
+                    public void accept(Object ingredient) {
+                        if (ingredient instanceof GenericStack stack) {
+                            setSlot(slot, stack);
+                        }
+                    }
+                }));
             }
             this.amountField = addChild(new GuiTextField(gui, this, relativeX + 92,
                     relativeY + AMOUNT_FIELD_Y, 78, NAME_FIELD_HEIGHT));
@@ -321,6 +359,9 @@ public final class MeInterfaceWindowOverlay {
             if (slot < 0 || slot >= this.config.size()) {
                 return;
             }
+            if (this.editingSlot == slot) {
+                cancelEditing();
+            }
             this.config.set(slot, stack);
             PacketDistributor.sendToServer(new SetInterfaceConfigPacket(
                     this.target.machine().getAeOwnerTile().getBlockPos(), slot,
@@ -335,9 +376,23 @@ public final class MeInterfaceWindowOverlay {
             if (carried.isEmpty()) {
                 return false;
             }
-            AEItemKey key = AEItemKey.of(carried);
-            setSlot(slot, new GenericStack(key, key.getMaxStackSize()));
+            setSlot(slot, ghostStack(carried));
             return true;
+        }
+
+        @Nullable
+        private static GenericStack ghostStack(Object ingredient) {
+            if (ingredient instanceof ItemStack item && !item.isEmpty()) {
+                AEItemKey key = AEItemKey.of(item);
+                return MeInterfaceConfig.normalize(key, key.getMaxStackSize());
+            }
+            AEKey key = null;
+            if (ingredient instanceof FluidStack fluid && !fluid.isEmpty()) {
+                key = AEFluidKey.of(fluid);
+            } else if (ingredient instanceof ChemicalStack chemical && !chemical.isEmpty()) {
+                key = MekanismKey.of(chemical);
+            }
+            return key == null ? null : MeInterfaceConfig.normalize(key, key.getAmountPerUnit());
         }
 
         /** Marks the fluid or chemical inside the carried container; clears the slot otherwise. */
@@ -403,15 +458,17 @@ public final class MeInterfaceWindowOverlay {
             int amountColumn = columnAt(mouseX, mouseY, ROW_Y, 18);
             int amountSlot = amountButtonAt(mouseX, mouseY);
             int inventorySlot = columnAt(mouseX, mouseY, INVENTORY_ROW_Y, 18);
-            if (this.editingSlot >= 0 && configSlot != this.editingSlot && amountSlot != this.editingSlot) {
-                commitAmount();
-            }
             if (amountSlot >= 0 && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+                if (this.editingSlot == amountSlot) {
+                    setFocused(this.amountField);
+                    return true;
+                }
+                if (this.editingSlot >= 0) {
+                    commitAmount();
+                }
                 return startEditing(amountSlot);
             }
             if (configSlot >= 0) {
-                // The open amount belongs to the old contents of the slot.
-                cancelEditing();
                 if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
                     markSlot(configSlot);
                     return true;
@@ -419,9 +476,6 @@ public final class MeInterfaceWindowOverlay {
                 if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
                     return markContentsOrClear(configSlot);
                 }
-            }
-            if (this.editingSlot >= 0 && button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
-                return cancelEditing();
             }
             if (amountColumn >= 0 || configSlot >= 0 || inventorySlot >= 0) {
                 return true;
@@ -462,23 +516,35 @@ public final class MeInterfaceWindowOverlay {
             }
             drawScrollingString(guiGraphics, this.status, 8, STATUS_Y, TextAlignment.LEFT,
                     titleTextColor(), width - 16, 0, false);
-            if (amountButtonAt(mouseX, mouseY) >= 0) {
-                guiGraphics.renderTooltip(font(), INTERFACE_AMOUNT_TOOLTIP, mouseX - getGuiLeft(), mouseY - getGuiTop());
-            }
-            GenericStack hovered = hoveredStack(mouseX, mouseY);
-            if (hovered != null) {
-                guiGraphics.renderComponentTooltip(font(), List.of(hovered.what().getDisplayName(),
-                        Component.literal(hovered.what().formatAmount(hovered.amount(), AmountFormat.FULL))),
-                        mouseX - getGuiLeft(), mouseY - getGuiTop());
-            }
             drawScrollingString(guiGraphics, INTERFACE_SLOT_HINT, 8, 112, TextAlignment.LEFT,
                     titleTextColor(), width - 16, 0, false);
         }
 
+        @Override
+        public void renderToolTip(GuiGraphics guiGraphics, int mouseX, int mouseY) {
+            super.renderToolTip(guiGraphics, mouseX, mouseY);
+            if (amountButtonAt(mouseX, mouseY) >= 0) {
+                guiGraphics.renderTooltip(font(), INTERFACE_AMOUNT_TOOLTIP, mouseX, mouseY);
+            }
+            GenericStack hovered = hoveredStack(mouseX, mouseY);
+            if (hovered != null) {
+                List<Component> lines = new ArrayList<>();
+                if (hovered.what() instanceof AEItemKey item) {
+                    lines.addAll(Screen.getTooltipFromItem(Minecraft.getInstance(), item.toStack()));
+                } else {
+                    lines.add(hovered.what().getDisplayName());
+                }
+                lines.add(Component.literal(hovered.what().formatAmount(hovered.amount(), AmountFormat.FULL)));
+                guiGraphics.renderComponentTooltip(font(), lines, mouseX, mouseY);
+            }
+        }
+
         private void drawSlot(GuiGraphics guiGraphics, Minecraft minecraft, int slotX, int slotY,
                 int slotWidth, int slotHeight, @Nullable GenericStack stack, boolean showConfiguredAmount) {
-            guiGraphics.blit(SlotType.NORMAL.getTexture(), slotX, slotY, 0, 0,
-                    slotWidth, slotHeight, slotWidth, slotHeight);
+            if (!showConfiguredAmount) {
+                guiGraphics.blit(SlotType.NORMAL.getTexture(), slotX, slotY, 0, 0,
+                        slotWidth, slotHeight, slotWidth, slotHeight);
+            }
             if (stack == null || stack.what() == null) {
                 return;
             }

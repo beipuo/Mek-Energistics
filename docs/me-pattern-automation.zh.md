@@ -13,6 +13,8 @@ Mek Energistics 提供的稳定 SPI。第三方 Mekanism 机器实现它之后�
 
 运行时请调用 `mePatternAutomationApiVersion()`，不要依赖编译期常量做协商（Java 可能内联 `API_VERSION`）。
 
+遵循 Mekanism 原生侧面 I/O 配置的机器自动接入三种 ME 升级。此 SPI 用于原生配置无法描述的自定义输入输出槽。
+
 ## 你会得到什么
 
 实现接口并注册方块后，Mek Energistics 负责：
@@ -30,7 +32,7 @@ Mek Energistics 提供的稳定 SPI。第三方 Mekanism 机器实现它之后�
 - 不要给每台机器再做一块 ME 方块
 - 不要让普通 Mekanism 方块实体去实现 Mek Energistics 内部的 `MeUpgradeableMachine`
 
-Mekanism Magic 已经通过它自己的 `IMekanismMagicAutomation` 接入，不需要再实现本 SPI。次元采矿机（`mekanism_magic:dimension_miner`）会声明不支持样板自动化，因此被排除。
+Mekanism Magic 已经通过它自己的 `IMekanismMagicAutomation` 接入，不需要再实现本 SPI。有原生 I/O 配置时优先使用原生配置。
 
 ## 接入步骤
 

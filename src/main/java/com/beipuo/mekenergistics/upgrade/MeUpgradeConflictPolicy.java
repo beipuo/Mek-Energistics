@@ -38,13 +38,13 @@ public final class MeUpgradeConflictPolicy {
     }
 
     /**
-     * True when Mekanism's native {@code addUpgrades} must return 0 so the item is not consumed.
+     * True when Mekanism's native {@code addUpgrades} must return 0 so the card is not consumed.
      */
     public static boolean blocksNativeInstall(MeUpgradeType toInstall, MeUpgradeStateOwner owner) {
         if (toInstall == null || owner == null || owner.getMeUpgradeContainer() == null) {
             return false;
         }
-        return conflictWith(toInstall, owner.getMeUpgradeContainer()::isInstalled).isPresent();
+        return !owner.getMeUpgradeContainer().canInstall(toInstall, 1).successful();
     }
 
     /** True when {@code toInstall} may coexist with every installed upgrade. */

@@ -19,8 +19,6 @@ class MeInterfaceFlowContractTest {
             "src/main/java/com/beipuo/mekenergistics/network/packet/RequestInterfaceConfigPacket.java");
     private static final Path NETWORK = Path.of(
             "src/main/java/com/beipuo/mekenergistics/network/ModNetwork.java");
-    private static final Path FACTORY_MACHINE = Path.of(
-            "src/main/java/com/beipuo/mekenergistics/blockentity/api/MeFactoryAeMachine.java");
 
     @Test
     void interfaceInventoryIsPersistedAndProcessedBeforeRestocking() throws IOException {
@@ -58,14 +56,6 @@ class MeInterfaceFlowContractTest {
     }
 
     @Test
-    void factoriesSynchronizeTheMachineMode() throws IOException {
-        String machine = Files.readString(FACTORY_MACHINE);
-
-        assertTrue(machine.contains("getAeSupport()::machineModeId"));
-        assertTrue(machine.contains("getAeSupport()::setClientMachineMode"));
-    }
-
-    @Test
     void onlyTheAeTickRunsInterfaceIo() throws IOException {
         String support = Files.readString(SUPPORT);
         String machineTick = body(support, "boolean processPatternModeTick(");
@@ -74,7 +64,7 @@ class MeInterfaceFlowContractTest {
         assertTrue(machineTick.contains("isInterfaceMode()"));
         assertFalse(machineTick.contains("processInterfaceMode"));
         assertTrue(aeTick.contains("changed = processInterfaceMode();"));
-        for (String family : new String[] {"MeRecipeMachineAeSupport", "MeFactoryAeSupport"}) {
+        for (String family : new String[] {"MeRecipeMachineAeSupport"}) {
             String source = Files.readString(SUPPORT.resolveSibling(family + ".java"));
             assertTrue(source.contains("return processPatternModeTick("), family);
             assertTrue(source.contains("return processOutputTick("), family);
@@ -107,15 +97,4 @@ class MeInterfaceFlowContractTest {
         assertTrue(flush.contains("this.onChange.run();"));
     }
 
-    @Test
-    void installerUpgradePreservesMeRuntimeState() throws IOException {
-        String installer = Files.readString(Path.of(
-                "src/main/java/com/beipuo/mekenergistics/item/MeInstallerUpgradeHandler.java"));
-        String tierInstaller = Files.readString(Path.of(
-                "src/main/java/com/beipuo/mekenergistics/item/MeTierInstallerItem.java"));
-        assertTrue(installer.contains("MePatternSlotTransfer.saveMeState"));
-        assertTrue(installer.contains("MePatternSlotTransfer.loadMeState"));
-        // The tier installer replaces machines through the shared handler checked above.
-        assertTrue(tierInstaller.contains("MeInstallerUpgradeHandler.upgrade("));
-    }
 }

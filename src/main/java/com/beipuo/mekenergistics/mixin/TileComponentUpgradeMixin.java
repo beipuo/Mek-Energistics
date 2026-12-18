@@ -56,8 +56,17 @@ public abstract class TileComponentUpgradeMixin implements MeUpgradeComponentSta
     @Inject(method = "addUpgrades(Lmekanism/api/Upgrade;II)I", at = @At("HEAD"), cancellable = true)
     private void mekenergistics$rejectConflictingMeUpgrade(Upgrade upgrade, int installed, int maxAvailable,
             CallbackInfoReturnable<Integer> cir) {
+        var type = MeMekanismUpgrades.toType(upgrade);
+        if (type == null) {
+            return;
+        }
+        if (!(this.tile instanceof com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine machine)
+                || !machine.isMeUpgradeTarget()) {
+            cir.setReturnValue(0);
+            return;
+        }
         if (this.tile instanceof MeUpgradeStateOwner owner
-                && MeUpgradeConflictPolicy.blocksNativeInstall(MeMekanismUpgrades.toType(upgrade), owner)) {
+                && MeUpgradeConflictPolicy.blocksNativeInstall(type, owner)) {
             cir.setReturnValue(0);
         }
     }

@@ -1,7 +1,6 @@
 package com.beipuo.mekenergistics.upgrade;
 
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
-import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.blockentity.support.MeRecipeMachineAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
@@ -39,8 +38,8 @@ public final class MeUpgradeRecipeMachineRuntime {
         }
 
         @Override
-        public boolean supportsNativePatternProvider() {
-            return MeUpgradeRecipeMachineRuntime.this.machine instanceof MeFactoryAeMachine;
+        public boolean supportsUpgrade(MeUpgradeType type) {
+            return MeUpgradeRecipeMachineRuntime.this.machine.isMeUpgradeTarget();
         }
 
         @Override
@@ -106,10 +105,6 @@ public final class MeUpgradeRecipeMachineRuntime {
         return this.upgrades;
     }
 
-    public boolean supportsNativePatternProvider() {
-        return this.upgradeStateOwner.supportsNativePatternProvider();
-    }
-
     public boolean isPatternInventoryEmpty() {
         return this.upgradeStateOwner.isPatternInventoryEmpty();
     }
@@ -117,7 +112,6 @@ public final class MeUpgradeRecipeMachineRuntime {
     public void onMeUpgradeStateChanged() {
         this.tile.setChanged();
         invalidateCapabilities();
-        // Native ME factories bring their own support object.
         this.machine.getRecipeAeSupport().onUpgradesChanged();
     }
 

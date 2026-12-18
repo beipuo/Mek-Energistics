@@ -81,11 +81,6 @@ public abstract class MekanismChemicalRecipeMachineMeUpgradeMixin implements MeU
     }
 
     @Override
-    public boolean supportsNativePatternProvider() {
-        return mekenergistics$runtime().supportsNativePatternProvider();
-    }
-
-    @Override
     public boolean isPatternInventoryEmpty() {
         return mekenergistics$runtime().isPatternInventoryEmpty();
     }

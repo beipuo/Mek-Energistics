@@ -11,7 +11,6 @@ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 @Mod(value = MekEnergistics.MODID, dist = Dist.CLIENT)
 public final class MekEnergisticsClient {
     public MekEnergisticsClient(IEventBus modEventBus, ModContainer container) {
-        ClientSetup.register(modEventBus);
         MeBuiltinPacks.register(modEventBus);
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
     }

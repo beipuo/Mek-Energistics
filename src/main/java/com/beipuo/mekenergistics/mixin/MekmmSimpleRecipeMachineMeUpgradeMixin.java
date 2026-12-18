@@ -63,11 +63,6 @@ public abstract class MekmmSimpleRecipeMachineMeUpgradeMixin implements MeUpgrad
     }
 
     @Override
-    public boolean supportsNativePatternProvider() {
-        return mekenergistics$runtime().supportsNativePatternProvider();
-    }
-
-    @Override
     public boolean isPatternInventoryEmpty() {
         return mekenergistics$runtime().isPatternInventoryEmpty();
     }

@@ -1,7 +1,6 @@
 package com.beipuo.mekenergistics.compat.jade;
 
 import appeng.api.networking.IGridNode;
-import com.beipuo.mekenergistics.block.MeMekanismMachineBlock;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.upgrade.MeAutomationStatus;
@@ -28,8 +27,7 @@ public class MeAeStatusDataProvider implements IServerDataProvider<BlockAccessor
         // Dedicated ME tiles inherit the upgrade mixins of their source tile classes, but their
         // built-in AE node must be reported even when no installable ME upgrade is present.
         if (blockEntity instanceof MeUpgradeableMachine upgradeable
-                && !(blockEntity.getBlockState().getBlock() instanceof MeMekanismMachineBlock)
-                && upgradeable.isMeUpgradeTarget() && !upgradeable.isMeUpgradeActive()) {
+                && (!upgradeable.isMeUpgradeTarget() || !upgradeable.isMeUpgradeActive())) {
             return;
         }
         if (blockEntity instanceof MeAeMachine machine) {

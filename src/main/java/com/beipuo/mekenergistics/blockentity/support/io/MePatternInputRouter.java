@@ -28,13 +28,70 @@ public final class MePatternInputRouter {
     }
 
     public static boolean route(KeyCounter[] inputHolders, List<? extends MeInputPort> ports) {
+        Plan plan = plan(inputHolders, ports);
+        return plan != null && executePlan(plan.insertions);
+    }
+
+    /** A fully simulated physical assignment, reusable only on the same stable ports. */
+    public static Plan plan(KeyCounter[] inputHolders, List<? extends MeInputPort> ports) {
         Map<AEKey, Long> requests = normalize(inputHolders);
         if (requests == null || requests.isEmpty() || ports.isEmpty()) {
-            return false;
+            return null;
         }
 
         Assignment assignment = new Assignment();
-        return assignment.assign(requests, ports) && executePlan(assignment.plan);
+        return assignment.assign(requests, ports) ? new Plan(requests, assignment.plan) : null;
+    }
+
+    public static final class Plan {
+        private final Map<AEKey, Long> requests;
+        private final List<Insertion> insertions;
+
+        private Plan(Map<AEKey, Long> requests, List<Insertion> insertions) {
+            this.requests = Map.copyOf(requests);
+            this.insertions = List.copyOf(insertions);
+        }
+
+        /** Reuses the successful slot distribution for another integral batch size. */
+        public Plan forInputs(KeyCounter[] inputs) {
+            Map<AEKey, Long> requested = normalize(inputs);
+            if (requested == null || !this.requests.keySet().equals(requested.keySet())) {
+                return null;
+            }
+            if (this.requests.equals(requested)) {
+                return this;
+            }
+            List<Insertion> scaled = new ArrayList<>(this.insertions.size());
+            try {
+                for (Insertion insertion : this.insertions) {
+                    long total = Math.multiplyExact(insertion.amount(), requested.get(insertion.key()));
+                    long previous = this.requests.get(insertion.key());
+                    if (total % previous != 0 || total / previous <= 0) {
+                        return null;
+                    }
+                    scaled.add(new Insertion(insertion.port(), insertion.key(), total / previous));
+                }
+            } catch (ArithmeticException ignored) {
+                return null;
+            }
+            return new Plan(requested, scaled);
+        }
+
+        public boolean sameAssignment(Plan other) {
+            return this.requests.equals(other.requests) && this.insertions.equals(other.insertions);
+        }
+
+        public boolean execute() {
+            Map<MeInputPort, Long> reservations = new IdentityHashMap<>();
+            for (Insertion insertion : this.insertions) {
+                long reserved = reservations.getOrDefault(insertion.port(), 0L);
+                if (simulateAdditionalCapacity(insertion.port(), insertion.key(), insertion.amount(), reserved) < insertion.amount()) {
+                    return false;
+                }
+                reservations.put(insertion.port(), reserved + insertion.amount());
+            }
+            return executePlan(this.insertions);
+        }
     }
 
     /**
@@ -361,9 +418,9 @@ public final class MePatternInputRouter {
         Map<AEKey, Long> result = new LinkedHashMap<>();
         try {
             for (KeyCounter holder : holders) {
-                // One physical lane must resolve to one AE key. Alternatives belong in
-                // separate lanes/ports and must not be merged into one transaction request.
-                if (holder == null || holder.isEmpty() || holder.size() != 1) {
+                // Unordered native ports receive every supplied material. AE alternatives can be
+                // resolved to different keys by the CPU without imposing machine recipe semantics.
+                if (holder == null || holder.isEmpty()) {
                     return null;
                 }
                 for (var entry : holder) {
@@ -390,6 +447,11 @@ public final class MePatternInputRouter {
     private static boolean validLanes(KeyCounter[] inputs, List<? extends List<? extends MeInputPort>> lanePorts) {
         if (inputs == null || lanePorts == null || inputs.length == 0 || inputs.length != lanePorts.size()) {
             return false;
+        }
+        for (KeyCounter input : inputs) {
+            if (input == null || input.size() != 1) {
+                return false;
+            }
         }
         for (List<? extends MeInputPort> ports : lanePorts) {
             if (ports == null || ports.isEmpty()) {
@@ -443,20 +505,30 @@ public final class MePatternInputRouter {
         Set<MeInputPort> snapshotted = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
         List<MeInputPort> touchedPorts = new ArrayList<>();
         List<Object> touchedSnapshots = new ArrayList<>();
-        for (Insertion insertion : plan) {
-            MeInputPort port = insertion.port();
-            if (snapshotted.add(port)) {
-                touchedPorts.add(port);
-                touchedSnapshots.add(port.snapshot());
-            }
-            if (port.insert(insertion.key(), insertion.amount(), Action.EXECUTE) != insertion.amount()) {
-                for (int i = touchedPorts.size() - 1; i >= 0; i--) {
-                    touchedPorts.get(i).restore(touchedSnapshots.get(i));
+        int completed = 0;
+        try {
+            for (Insertion insertion : plan) {
+                MeInputPort port = insertion.port();
+                if (snapshotted.add(port)) {
+                    Object snapshot = port.snapshot();
+                    touchedPorts.add(port);
+                    touchedSnapshots.add(snapshot);
                 }
-                return false;
+                if (port.insert(insertion.key(), insertion.amount(), Action.EXECUTE) != insertion.amount()) {
+                    break;
+                }
+                completed++;
             }
+        } catch (RuntimeException exception) {
+            com.beipuo.mekenergistics.MekEnergistics.LOGGER.debug("Native pattern insertion failed; rolling back", exception);
         }
-        return true;
+        if (completed == plan.size()) {
+            return true;
+        }
+        for (int i = touchedPorts.size() - 1; i >= 0; i--) {
+            touchedPorts.get(i).restore(touchedSnapshots.get(i));
+        }
+        return false;
     }
 
     private record Insertion(MeInputPort port, AEKey key, long amount) {

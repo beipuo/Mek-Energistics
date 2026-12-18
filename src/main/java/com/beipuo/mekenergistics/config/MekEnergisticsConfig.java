@@ -20,15 +20,11 @@ public final class MekEnergisticsConfig {
     private static ModConfigSpec.BooleanValue smartPatternMultiplicationDefault;
     private static ModConfigSpec serverSpec;
 
-    private static ModConfigSpec.BooleanValue hideJeiMachineVariants;
-    private static ModConfigSpec clientSpec;
-
     private MekEnergisticsConfig() {
     }
 
     public static void register(ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, buildServerSpec());
-        container.registerConfig(ModConfig.Type.CLIENT, buildClientSpec());
     }
 
     /**
@@ -68,22 +64,8 @@ public final class MekEnergisticsConfig {
         return serverSpec;
     }
 
-    private static ModConfigSpec buildClientSpec() {
-        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        hideJeiMachineVariants = builder
-                .comment("Hide redundant ME machine variants from JEI.",
-                        "When enabled, JEI keeps the basic ME machine as the recipe catalyst and hides ME factory variants from the item list.")
-                .define("hideJeiMachineVariants", true);
-        clientSpec = builder.build();
-        return clientSpec;
-    }
-
     private static boolean serverReady() {
         return serverSpec != null && serverSpec.isLoaded();
-    }
-
-    private static boolean clientReady() {
-        return clientSpec != null && clientSpec.isLoaded();
     }
 
     public static int patternPages() {
@@ -92,10 +74,6 @@ public final class MekEnergisticsConfig {
 
     public static int patternSlots() {
         return patternPages() * PATTERN_SLOTS_PER_PAGE;
-    }
-
-    public static boolean hideJeiMachineVariants() {
-        return !clientReady() || hideJeiMachineVariants.get();
     }
 
     public static boolean preferAppliedFluxNetworkFe() {

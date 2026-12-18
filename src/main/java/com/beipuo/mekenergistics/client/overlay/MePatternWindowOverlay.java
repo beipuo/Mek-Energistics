@@ -10,10 +10,8 @@ import appeng.api.stacks.AmountFormat;
 import appeng.api.stacks.GenericStack;
 import appeng.client.gui.me.common.StackSizeRenderer;
 import com.beipuo.mekenergistics.MekEnergistics;
-import com.beipuo.mekenergistics.block.MeMekanismMachineBlock;
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.blockentity.support.MePatternDecodeHelper;
 import com.beipuo.mekenergistics.config.MekEnergisticsConfig;
@@ -188,19 +186,8 @@ public final class MePatternWindowOverlay {
         if (MeInterfaceWindowOverlay.isInterfaceOnly(screen)) {
             return null;
         }
-        if (container.getTileEntity() instanceof MeFactoryAeMachine machine) {
-            return gui; // factory targets are resolved before the generic ME upgrade gate
-        }
-        if (container.getTileEntity() instanceof MeAeMachine machine) {
-            if (machine instanceof MeUpgradeableMachine upgradeable) {
-                boolean nativeMeMachine = container.getTileEntity().getBlockState().getBlock()
-                        instanceof MeMekanismMachineBlock;
-                boolean upgradeTarget = upgradeable.isMeUpgradeTarget();
-                boolean upgradeActive = upgradeTarget && upgradeable.isMeUpgradeActive();
-                if (!PatternWindowTargetPolicy.shouldShow(nativeMeMachine, upgradeTarget, upgradeActive)) {
-                    return null;
-                }
-            }
+        if (container.getTileEntity() instanceof MeUpgradeableMachine machine
+                && machine.isMeUpgradeTarget() && machine.isMeUpgradeActive()) {
             return gui;
         }
         return null;
@@ -218,27 +205,8 @@ public final class MePatternWindowOverlay {
         if (!(screen instanceof GuiMekanism<?> gui) || !(gui.getMenu() instanceof MekanismTileContainer<?> container)) {
             return null;
         }
-        if (container.getTileEntity() instanceof MeFactoryAeMachine machine) {
-            return new Target(gui, container, machine.getPatternSlots(), new NameAccess(machine::getCustomPatternTerminalName, machine::setCustomPatternTerminalName),
-                    new SmartMultiplicationAccess(machine::isSmartPatternMultiplicationEnabled, machine::setSmartPatternMultiplicationEnabled),
-                    new PassiveCraftingAccess(machine::hasPassiveCraftingUpgrade,
-                            () -> machine.getPassiveCraftingSettings().intervalTicks(),
-                            () -> Math.min(machine.getPassiveCraftingSettings().multiplier(), copyLimit(machine)),
-                            () -> copyLimit(machine), machine::setPassiveCraftingSettings,
-                            machine::getPassiveCraftingSettings),
-                    new OutputAccess(machine::getAeOutputMode, machine::setAeOutputMode),
-                    new TerminalVisibilityAccess(machine::isVisibleInTerminal, machine::setVisibleInPatternAccessTerminal));
-        }
-        if (container.getTileEntity() instanceof MeAeMachine machine) {
-            if (machine instanceof MeUpgradeableMachine upgradeable) {
-                boolean nativeMeMachine = container.getTileEntity().getBlockState().getBlock()
-                        instanceof MeMekanismMachineBlock;
-                boolean upgradeTarget = upgradeable.isMeUpgradeTarget();
-                boolean upgradeActive = upgradeTarget && upgradeable.isMeUpgradeActive();
-                if (!PatternWindowTargetPolicy.shouldShow(nativeMeMachine, upgradeTarget, upgradeActive)) {
-                    return null;
-                }
-            }
+        if (container.getTileEntity() instanceof MeUpgradeableMachine machine
+                && machine.isMeUpgradeTarget() && machine.isMeUpgradeActive()) {
             return new Target(gui, container, machine.getPatternSlots(), new NameAccess(machine::getCustomPatternTerminalName, machine::setCustomPatternTerminalName),
                     new SmartMultiplicationAccess(machine::isSmartPatternMultiplicationEnabled, machine::setSmartPatternMultiplicationEnabled),
                     new PassiveCraftingAccess(machine::hasPassiveCraftingUpgrade,

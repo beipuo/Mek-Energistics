@@ -41,14 +41,9 @@ class CompatBoundaryRulesTest {
      * catalog code reaches optional machines only through {@code CompatMachineProviders}.
      */
     private static final List<String> ALWAYS_LOADED = List.of(
-            "com.beipuo.mekenergistics.registry.ModBlocks",
-            "com.beipuo.mekenergistics.registry.ModBlockEntities",
-            "com.beipuo.mekenergistics.registry.ModBlockTypes",
-            "com.beipuo.mekenergistics.registry.ModMenuTypes",
-            "com.beipuo.mekenergistics.block.MeMekanismMachineBlock",
-            "com.beipuo.mekenergistics.item.MeInstallerTargetResolver",
-            "com.beipuo.mekenergistics.item.MeInstallerUpgradeHandler",
-            "com.beipuo.mekenergistics.client.ClientSetup",
+            "com.beipuo.mekenergistics.registry.MeUpgradeCapabilities",
+            "com.beipuo.mekenergistics.registry.ModItems",
+            "com.beipuo.mekenergistics.upgrade.MeUpgradeSupportRegistrar",
             "com.beipuo.mekenergistics.compat.catalog.CompatMachineCatalog");
 
     private static final String[] OPTIONAL_ADAPTER_PACKAGES = {

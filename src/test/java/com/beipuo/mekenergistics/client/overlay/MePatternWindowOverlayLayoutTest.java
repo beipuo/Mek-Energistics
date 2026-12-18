@@ -25,25 +25,6 @@ class MePatternWindowOverlayLayoutTest {
     }
 
     @Test
-    void patternButtonRejectsUnsupportedOrInactiveExternalMixinTargets() throws IOException {
-        String source = Files.readString(SOURCE);
-        int factoryBranch = source.indexOf("MeFactoryAeMachine machine");
-        int upgradeBranch = source.indexOf("MeUpgradeableMachine upgradeable");
-        assertTrue(factoryBranch >= 0 && upgradeBranch >= 0 && factoryBranch < upgradeBranch,
-                "factory targets should be resolved before the generic ME upgrade gate");
-        assertTrue(source.contains("instanceof MeMekanismMachineBlock"));
-        assertTrue(source.contains("upgradeTarget && upgradeable.isMeUpgradeActive()"));
-
-        assertTrue(PatternWindowTargetPolicy.shouldShow(true, false, false),
-                "native ME machines receive the upgrade mixin too and must remain visible");
-        assertFalse(PatternWindowTargetPolicy.shouldShow(false, false, false),
-                "unrelated third-party subclasses must not receive a phantom pattern window");
-        assertFalse(PatternWindowTargetPolicy.shouldShow(false, true, false),
-                "declared upgrade targets stay hidden until their ME upgrade is active");
-        assertTrue(PatternWindowTargetPolicy.shouldShow(false, true, true));
-    }
-
-    @Test
     void missingContainerSlotIsNotPassedToMekanismVirtualSlot() throws IOException {
         String source = Files.readString(SOURCE);
         int nullGuard = source.indexOf("if (virtualSlot != null)");

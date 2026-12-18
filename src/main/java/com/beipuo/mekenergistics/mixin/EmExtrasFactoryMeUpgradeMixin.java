@@ -48,23 +48,17 @@ public abstract class EmExtrasFactoryMeUpgradeMixin implements BasicFactoryUpgra
 
     @Override
     public com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport<?> getRecipeAeSupport() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? legacy.getAeSupport() : BasicFactoryUpgradeAccess.super.getRecipeAeSupport();
+        return BasicFactoryUpgradeAccess.super.getRecipeAeSupport();
     }
 
     @Override
     public AeOutputMode getAeOutputMode() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? legacy.getAeSupport().getAeOutputMode() : BasicFactoryUpgradeAccess.super.getAeOutputMode();
+        return BasicFactoryUpgradeAccess.super.getAeOutputMode();
     }
 
     @Override
     public void cycleAeOutputMode() {
-        if ((Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy) {
-            legacy.getAeSupport().cycleAeOutputMode();
-        } else {
-            BasicFactoryUpgradeAccess.super.cycleAeOutputMode();
-        }
+        BasicFactoryUpgradeAccess.super.cycleAeOutputMode();
     }
 
     @Override public List<IInventorySlot> meUpgradeInputSlots() { return this.inputSlots; }
@@ -85,16 +79,12 @@ public abstract class EmExtrasFactoryMeUpgradeMixin implements BasicFactoryUpgra
 
     @Override
     public com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout getPatternInputLayout() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner.factoryPatternInputLayout(legacy)
-                : BasicFactoryUpgradeAccess.super.getPatternInputLayout();
+        return BasicFactoryUpgradeAccess.super.getPatternInputLayout();
     }
 
     @Override
     public List<? extends com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort> getPatternOutputPorts() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner.factoryPatternOutputPorts(legacy)
-                : BasicFactoryUpgradeAccess.super.getPatternOutputPorts();
+        return BasicFactoryUpgradeAccess.super.getPatternOutputPorts();
     }
 
     @Inject(method = "getInitialInventory", at = @At("RETURN"), cancellable = true)

@@ -11,7 +11,6 @@ class MeUpgradeContainerTest {
     private static final class TestOwner implements MeUpgradeStateOwner {
         private final MeUpgradeContainer container;
         private final AtomicInteger changes = new AtomicInteger();
-        private boolean nativePatternProvider;
 
         TestOwner() {
             this.container = new MeUpgradeContainer(this, this.changes::incrementAndGet);
@@ -22,10 +21,6 @@ class MeUpgradeContainerTest {
             return this.container;
         }
 
-        @Override
-        public boolean supportsNativePatternProvider() {
-            return this.nativePatternProvider;
-        }
     }
 
     @Test
@@ -47,34 +42,12 @@ class MeUpgradeContainerTest {
     }
 
     @Test
-    void nativePatternMachinesInstallPassiveCraftingDirectly() {
-        TestOwner owner = new TestOwner();
-        owner.nativePatternProvider = true;
-        assertTrue(owner.container.install(MeUpgradeType.PASSIVE_CRAFTING).successful());
-    }
-
-    @Test
     void everyCardFitsBesideThePatternProvider() {
         TestOwner owner = new TestOwner();
         assertTrue(owner.container.install(MeUpgradeType.OUTPUT_INTERFACE).successful());
         assertTrue(owner.container.install(MeUpgradeType.PATTERN_PROVIDER).successful());
         assertTrue(owner.container.install(MeUpgradeType.PASSIVE_CRAFTING).successful());
         assertEquals(MeMachineMode.COMBINED, owner.container.mode());
-    }
-
-    @Test
-    void conflictsDoNotChangeStateOrConsumeAnything() {
-        TestOwner owner = new TestOwner();
-        owner.nativePatternProvider = true;
-        owner.container.install(MeUpgradeType.PASSIVE_CRAFTING);
-        int changesBefore = owner.changes.get();
-        MeUpgradeConflictPolicy.Result result = owner.container.install(MeUpgradeType.OUTPUT_INTERFACE);
-        assertFalse(result.successful());
-        assertEquals(MeUpgradeConflictPolicy.Reason.CONFLICT, result.reason());
-        assertEquals(MeUpgradeType.PASSIVE_CRAFTING, result.conflicting());
-        assertEquals(changesBefore, owner.changes.get());
-        assertTrue(owner.container.isInstalled(MeUpgradeType.PASSIVE_CRAFTING));
-        assertFalse(owner.container.isInstalled(MeUpgradeType.OUTPUT_INTERFACE));
     }
 
     @Test

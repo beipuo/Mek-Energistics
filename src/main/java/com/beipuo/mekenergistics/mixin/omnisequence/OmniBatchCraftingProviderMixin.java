@@ -3,9 +3,7 @@ package com.beipuo.mekenergistics.mixin.omnisequence;
 import appeng.api.crafting.IPatternDetails;
 import com.atir.molecularmanipulator.integration.ae2.MolecularBatchCraftingProvider;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
 import com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport;
-import com.beipuo.mekenergistics.blockentity.support.MeFactoryAeSupport;
 import com.beipuo.mekenergistics.compat.omnisequence.OmniBatchCompat;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -29,21 +27,5 @@ public interface OmniBatchCraftingProviderMixin extends MolecularBatchCraftingPr
     @Override
     default long molecularmanipulator$getBatchLimit(IPatternDetails patternDetails) {
         return OmniBatchCompat.getBatchLimit(getRecipeAeSupport(), patternDetails);
-    }
-}
-
-@Mixin(MeFactoryAeMachine.class)
-interface OmniBatchFactoryCraftingProviderMixin extends MolecularBatchCraftingProvider {
-    @Shadow
-    MeFactoryAeSupport getAeSupport();
-
-    @Override
-    default boolean molecularmanipulator$supportsBatching(IPatternDetails patternDetails) {
-        return OmniBatchCompat.supportsBatching(getAeSupport(), patternDetails);
-    }
-
-    @Override
-    default long molecularmanipulator$getBatchLimit(IPatternDetails patternDetails) {
-        return OmniBatchCompat.getBatchLimit(getAeSupport(), patternDetails);
     }
 }

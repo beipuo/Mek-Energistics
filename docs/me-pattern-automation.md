@@ -13,6 +13,8 @@ Public types:
 
 Call `mePatternAutomationApiVersion()` at runtime. Do not negotiate against the compile-time `API_VERSION` constant; Java may inline it.
 
+Machines declaring standard Mekanism side configuration are discovered automatically. The SPI is intended for machines with custom I/O surfaces not exposed by the native configuration.
+
 ## What Mek Energistics provides
 
 After you implement the interface and register the block, Mek Energistics:
@@ -30,7 +32,7 @@ After you implement the interface and register the block, Mek Energistics:
 - Do not create a parallel ME block for each machine
 - Do not implement Mek Energistics internals such as `MeUpgradeableMachine` on ordinary Mekanism tiles
 
-Mekanism Magic is already bridged through its own `IMekanismMagicAutomation` and does not need this SPI. The dimensional miner (`mekanism_magic:dimension_miner`) reports that it does not support pattern automation and is excluded.
+Mekanism Magic is already bridged through its own `IMekanismMagicAutomation` and does not need this SPI. Standard native I/O declarations take priority when available.
 
 ## Integration steps
 

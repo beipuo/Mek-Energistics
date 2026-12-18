@@ -37,37 +37,27 @@ public abstract class MekExtrasAdvancedFactoryMeUpgradeMixin implements Advanced
 
     @Override
     public com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport<?> getRecipeAeSupport() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? legacy.getAeSupport() : AdvancedFactoryUpgradeAccess.super.getRecipeAeSupport();
+        return AdvancedFactoryUpgradeAccess.super.getRecipeAeSupport();
     }
 
     @Override
     public AeOutputMode getAeOutputMode() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? legacy.getAeSupport().getAeOutputMode() : AdvancedFactoryUpgradeAccess.super.getAeOutputMode();
+        return AdvancedFactoryUpgradeAccess.super.getAeOutputMode();
     }
 
     @Override
     public void cycleAeOutputMode() {
-        if ((Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy) {
-            legacy.getAeSupport().cycleAeOutputMode();
-        } else {
-            AdvancedFactoryUpgradeAccess.super.cycleAeOutputMode();
-        }
+        AdvancedFactoryUpgradeAccess.super.cycleAeOutputMode();
     }
 
     @Override
     public com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout getPatternInputLayout() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner.factoryPatternInputLayout(legacy)
-                : AdvancedFactoryUpgradeAccess.super.getPatternInputLayout();
+        return AdvancedFactoryUpgradeAccess.super.getPatternInputLayout();
     }
 
     @Override
     public java.util.List<? extends com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort> getPatternOutputPorts() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner.factoryPatternOutputPorts(legacy)
-                : AdvancedFactoryUpgradeAccess.super.getPatternOutputPorts();
+        return AdvancedFactoryUpgradeAccess.super.getPatternOutputPorts();
     }
 
     @Inject(method = "getInitialInventory", at = @At("RETURN"), cancellable = true)

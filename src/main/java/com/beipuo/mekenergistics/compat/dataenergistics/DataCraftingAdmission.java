@@ -42,7 +42,7 @@ public final class DataCraftingAdmission {
             return null;
         }
         MeCountedInputAdmission admission = MeCountedInputAdmission.prepare(prototype, requestedCount,
-                support::maxAcceptedCopies, scaled -> support.routeDataPatternInputs(scaled));
+                support::maxAcceptedCopies, scaled -> support.routeDataPatternInputs(patternDetails, scaled));
         return admission == null ? null : new Adapter(admission);
     }
 

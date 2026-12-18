@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 class MeGridNodeExposureTest {
     @Test
     void cableDiscoveryKeepsAe2sUnfilteredNodeAccessorWhileActionsStayGuarded() throws NoSuchMethodException {
-        for (Class<?> machineType : new Class<?>[] {MeAeMachine.class, MeFactoryAeMachine.class}) {
+        for (Class<?> machineType : new Class<?>[] {MeAeMachine.class}) {
             Method cableDiscovery = machineType.getMethod("getGridNode", Direction.class);
             assertEquals(IGridConnectedBlockEntity.class, cableDiscovery.getDeclaringClass(),
                     () -> machineType.getSimpleName()

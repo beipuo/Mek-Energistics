@@ -14,7 +14,7 @@ class MeUpgradeableMachineContractTest {
     private static final Path MACHINE_PROFILE = Path.of(
             "src/main/java/com/beipuo/mekenergistics/upgrade/MeUpgradeMachineProfiles.java");
     private static final Path CAPABILITIES = Path.of(
-            "src/main/java/com/beipuo/mekenergistics/registry/ModBlockEntities.java");
+            "src/main/java/com/beipuo/mekenergistics/registry/MeUpgradeCapabilities.java");
     private static final Path PACKET_TARGET = Path.of(
             "src/main/java/com/beipuo/mekenergistics/network/packet/ServerPacketTarget.java");
     private static final Path UPGRADE_CONTRACT = Path.of(
@@ -45,23 +45,8 @@ class MeUpgradeableMachineContractTest {
         String packets = Files.readString(PACKET_TARGET);
 
         assertTrue(capabilities.contains("machine.isMeUpgradeActive() ? machine : null"));
-        assertTrue(packets.contains("instanceof MeMekanismMachineBlock"));
         assertTrue(packets.contains("!machine.isMeUpgradeTarget() || !machine.isMeUpgradeActive()"));
         assertTrue(packets.contains("return Optional.empty();"));
-    }
-
-    @Test
-    void largeMachineBoundingBlockPreservesRegisteredMeHostWhileRejectingUnsupportedUpgradeHost() throws IOException {
-        String capabilities = Files.readString(CAPABILITIES).replaceAll("\\s+", " ");
-
-        assertTrue(capabilities.contains(
-                "bounding.getMainTile(pos) instanceof MeAeMachine machine "
-                        + "&& (!(machine instanceof MeUpgradeableMachine upgradeable) "
-                        + "|| isMachineBlockEntity(machine.getAeOwnerTile().getType()) "
-                        + "|| upgradeable.isMeUpgradeTarget()) "
-                        + "&& machine.getMachine().isMekmmLargeMachine()"),
-                "MEKLM bounding-block capability must preserve registered ME hosts while rejecting unsupported "
-                        + "upgrade hosts before getMachine()");
     }
 
     @Test

@@ -60,11 +60,6 @@ public abstract class EvolvedRecipeMachineMeUpgradeMixin implements MeUpgradeabl
     }
 
     @Override
-    public boolean supportsNativePatternProvider() {
-        return mekenergistics$runtime().supportsNativePatternProvider();
-    }
-
-    @Override
     public boolean isPatternInventoryEmpty() {
         return mekenergistics$runtime().isPatternInventoryEmpty();
     }

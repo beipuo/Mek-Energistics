@@ -1,7 +1,6 @@
 package com.beipuo.mekenergistics.registry;
 
 import com.beipuo.mekenergistics.MekEnergistics;
-import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
@@ -17,15 +16,8 @@ public final class ModCreativeTabs {
             "main",
             () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.mekenergistics"))
-                    .icon(() -> ModItems.ME_METALLURGIC_INFUSER.get().getDefaultInstance())
+                    .icon(() -> ModItems.ME_PATTERN_PROVIDER_UPGRADE.get().getDefaultInstance())
                     .displayItems((parameters, output) -> {
-                        for (var item : ModItems.getMachineItems()) {
-                            if (item == ModItems.getMachineItem(MeMekanismMachine.SEISMIC_VIBRATOR)) {
-                                continue;
-                            }
-                            output.accept(item.get());
-                        }
-                        output.accept(ModItems.ME_FACTORY_INSTALLER.get());
                         output.accept(ModItems.ME_PATTERN_PROVIDER_UPGRADE.get());
                         output.accept(ModItems.ME_PASSIVE_CRAFTING_UPGRADE.get());
                         output.accept(ModItems.ME_OUTPUT_INTERFACE_UPGRADE.get());

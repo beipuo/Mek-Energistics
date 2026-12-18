@@ -2,9 +2,7 @@ package com.beipuo.mekenergistics.mixin;
 
 import com.beipuo.mekenergistics.blockentity.support.MePatternSlotTransfer;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeNativeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
-import com.beipuo.mekenergistics.block.MeMekanismMachineBlock;
 import com.beipuo.mekenergistics.upgrade.MePatternAutomationRuntimeHolder;
 import com.beipuo.mekenergistics.upgrade.MePatternAutomationRuntimes;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeRecipeMachineRuntime;
@@ -48,6 +46,10 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
      */
     public IGridNode getGridNode(Direction side) {
         if ((Object) this instanceof MeAeMachine machine) {
+            if ((Object) this instanceof MeUpgradeableMachine upgradeable
+                    && !upgradeable.isMeUpgradeActive()) {
+                return null;
+            }
             IManagedGridNode node = machine.getMainNode();
             return node == null ? null : node.getNode();
         }
@@ -71,11 +73,9 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
         if (!(tile instanceof MeAeMachine machine)) {
             return;
         }
-        if (!(state.getBlock() instanceof MeMekanismMachineBlock)) {
-            if (!(tile instanceof MeUpgradeableMachine upgradeable)
-                    || !upgradeable.isMeUpgradeTarget() || !upgradeable.isMeUpgradeActive()) {
-                return;
-            }
+        if (!(tile instanceof MeUpgradeableMachine upgradeable)
+                || !upgradeable.isMeUpgradeTarget() || !upgradeable.isMeUpgradeActive()) {
+            return;
         }
         machine.getRecipeAeSupport().refillLocalEnergyBuffers();
     }
@@ -85,9 +85,6 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
         if ((Object) this instanceof MeUpgradeableMachine machine) {
             machine.destroyMeNode();
         }
-        if ((Object) this instanceof MeNativeMachine machine) {
-            machine.detachNativeMeNode();
-        }
         MePatternAutomationRuntimes.forget((TileEntityMekanism) (Object) this);
     }
 
@@ -96,19 +93,12 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
         if ((Object) this instanceof MeUpgradeableMachine machine) {
             machine.addMeTrackers(container);
         }
-        if ((Object) this instanceof MeNativeMachine machine) {
-            machine.trackNativeMeState(container);
-        }
     }
 
     @Inject(method = "saveAdditional", at = @At("RETURN"))
     private void mekenergistics$saveMeState(CompoundTag tag, HolderLookup.Provider registries, CallbackInfo ci) {
         if ((Object) this instanceof MeUpgradeableMachine machine) {
             machine.saveMeState(tag, registries);
-        }
-        // Last: the base class of an ME block may hold an idle upgrade runtime using the same tags.
-        if ((Object) this instanceof MeNativeMachine machine) {
-            machine.saveNativeMeState(tag, registries);
         }
         MePatternSlotTransfer.limitContainerList((TileEntityMekanism) (Object) this, tag, registries);
     }
@@ -117,12 +107,9 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
     private void mekenergistics$loadMeState(CompoundTag tag, HolderLookup.Provider registries, CallbackInfo ci) {
         if ((Object) this instanceof MeUpgradeableMachine machine) {
             machine.loadMeState(tag, registries);
-            if (machine instanceof MeUpgradeStateOwner owner) {
+            if (machine.isMeUpgradeTarget() && machine instanceof MeUpgradeStateOwner owner) {
                 owner.getMeUpgradeContainer().migrateToNativeComponent();
             }
-        }
-        if ((Object) this instanceof MeNativeMachine machine) {
-            machine.loadNativeMeState(tag, registries);
         }
     }
 }

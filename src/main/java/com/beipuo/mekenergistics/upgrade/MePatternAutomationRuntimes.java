@@ -29,15 +29,19 @@ public final class MePatternAutomationRuntimes {
         if (tile instanceof MePatternAutomationRuntimeHolder holder) {
             MeUpgradeRecipeMachineRuntime runtime = holder.mekenergistics$getPatternAutomationRuntime();
             if (runtime == null) {
-                runtime = new MeUpgradeRecipeMachineRuntime(tile, AeOutputMode.BOTH);
+                runtime = new MeUpgradeRecipeMachineRuntime(tile, defaultMode(tile));
                 holder.mekenergistics$setPatternAutomationRuntime(runtime);
             }
             return runtime;
         }
         synchronized (FALLBACK_RUNTIMES) {
             return FALLBACK_RUNTIMES.computeIfAbsent(tile,
-                    key -> new MeUpgradeRecipeMachineRuntime(key, AeOutputMode.BOTH));
+                    key -> new MeUpgradeRecipeMachineRuntime(key, defaultMode(key)));
         }
+    }
+
+    private static AeOutputMode defaultMode(TileEntityMekanism tile) {
+        return NativeMachineIoProfiles.supportsTile(tile) ? AeOutputMode.ALL : AeOutputMode.BOTH;
     }
 
     public static @Nullable MeUpgradeRecipeMachineRuntime getExisting(TileEntityMekanism tile) {
@@ -67,20 +71,34 @@ public final class MePatternAutomationRuntimes {
             IContentsListener listener) {
         // The instanceof test is free; the target check may allocate a host and call into an addon
         // (reflectively for Mekanism Magic), and this runs for every TileEntityMekanism.
-        if (original == null || original instanceof MePatternSlotInventoryHolder
+        if (original instanceof MePatternSlotInventoryHolder
                 || !(tile instanceof MeUpgradeRecipeMachineAdapter adapter)
-                || !MePatternAutomationProfiles.isUpgradeTarget(tile)) {
+                || !(tile instanceof TileEntityMekanism mekanismTile)
+                || !NativeMachineIoProfiles.supportsTile(mekanismTile) && !MePatternAutomationProfiles.isUpgradeTarget(tile)) {
             return original;
         }
-        return adapter.addMePatternSlots(original, listener);
+        if (!adapter.isMeUpgradeTarget()) {
+            return original;
+        }
+        IInventorySlotHolder holder = original == null ? side -> java.util.List.of() : original;
+        var support = adapter.getRecipeAeSupport();
+        MeUpgradeRecipeMachineRuntime runtime = adapter.getExistingMeUpgradeRuntime();
+        return runtime != null && runtime.support() == support
+                ? runtime.withPatternSlots(holder, listener) : support.withPatternSlots(holder);
     }
 
     /** Runs every server tick for every TileEntityMekanism, so the cheap type test comes first. */
     public static boolean processTick(Object tile, boolean changed) {
         if (!(tile instanceof MeUpgradeRecipeMachineAdapter adapter)
-                || !MePatternAutomationProfiles.isUpgradeTarget(tile)) {
+                || !(tile instanceof TileEntityMekanism mekanismTile)
+                || !NativeMachineIoProfiles.supportsTile(mekanismTile) && !MePatternAutomationProfiles.isUpgradeTarget(tile)) {
             return changed;
         }
-        return adapter.processMePatternIo(changed);
+        MeUpgradeRecipeMachineRuntime runtime = adapter.getExistingMeUpgradeRuntime();
+        if (runtime == null || !adapter.isMeUpgradeTarget() || runtime.support() != adapter.getRecipeAeSupport()) {
+            // Direct machine Mixins already own their lifecycle and support.
+            return changed;
+        }
+        return runtime.tick(adapter.isMeUpgradeActive(), changed);
     }
 }

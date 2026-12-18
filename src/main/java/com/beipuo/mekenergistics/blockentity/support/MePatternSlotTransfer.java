@@ -1,43 +1,28 @@
 package com.beipuo.mekenergistics.blockentity.support;
 
-import com.beipuo.mekenergistics.block.MeMekanismMachineBlock;
 import static com.beipuo.mekenergistics.config.MekEnergisticsConfig.PATTERN_SLOTS_PER_PAGE;
 
-import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeFactoryAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import java.util.BitSet;
 import java.util.List;
 import mekanism.api.DataHandlerUtils;
-import mekanism.common.registries.MekanismDataComponents;
-import mekanism.common.attachments.containers.item.AttachedItems;
 import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.common.tile.base.TileEntityMekanism;
-import mekanism.common.tile.base.TileEntityUpdateable;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.Nullable;
 
 public final class MePatternSlotTransfer {
     private static final String TAG_PATTERN_SLOT = "MePatternSlot";
-    private static final String TAG_ITEM_DATA = "MekEnergistics";
-    private static final String TAG_ITEM_PATTERN_SLOTS = "PatternSlots";
-    private static final String TAG_ITEM_ME_STATE = "MeState";
-    private static final String TAG_AE_OUTPUT_MODE = "AeOutputMode";
-
     private static final int MAX_NUMBERED_SLOTS = 128;
 
     private MePatternSlotTransfer() {
@@ -78,58 +63,16 @@ public final class MePatternSlotTransfer {
 
     public static CompoundTag saveMeState(BlockEntity tile, HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
-        if (tile instanceof MeFactoryAeMachine machine) {
-            machine.getAeSupport().saveAll(tag, registries);
-        } else if (isNativeMeMachine(tile) && tile instanceof MeAeMachine machine) {
-            // Standalone ME machines own queued smart-multiplication inputs, stocked interface
-            // items and recovery buffers that are not part of Mekanism's item components. Without
-            // this branch breaking or tier-upgrading the block would silently delete them.
-            AbstractMeAeSupport<?> support = machine.getRecipeAeSupport();
-            if (support != null) {
-                tag.putInt(TAG_AE_OUTPUT_MODE, machine.getAeOutputMode().ordinal());
-                support.save(tag, registries);
-                support.saveSlots(tag, registries);
-            }
-        } else if (tile instanceof MeUpgradeableMachine machine) {
+        if (tile instanceof MeUpgradeableMachine machine && machine.isMeUpgradeTarget()) {
             machine.saveMeState(tag, registries);
         }
         return tag;
     }
 
     public static void loadMeState(BlockEntity tile, HolderLookup.Provider registries, CompoundTag tag) {
-        if (tag.isEmpty()) {
-            return;
-        }
-        if (tile instanceof MeFactoryAeMachine machine) {
-            machine.getAeSupport().loadAll(tag, registries);
-        } else if (isNativeMeMachine(tile) && tile instanceof MeAeMachine machine) {
-            AbstractMeAeSupport<?> support = machine.getRecipeAeSupport();
-            if (support != null) {
-                support.load(tag, registries);
-                support.loadSlots(tag, registries);
-                if (tag.contains(TAG_AE_OUTPUT_MODE)) {
-                    machine.setAeOutputMode(AeOutputMode.byId(tag.getInt(TAG_AE_OUTPUT_MODE)));
-                }
-            }
-        } else if (tile instanceof MeUpgradeableMachine machine) {
+        if (!tag.isEmpty() && tile instanceof MeUpgradeableMachine machine && machine.isMeUpgradeTarget()) {
             machine.loadMeState(tag, registries);
         }
-    }
-
-    /** Native ME blocks, as opposed to plain Mekanism machines carrying an ME upgrade. */
-    private static boolean isNativeMeMachine(BlockEntity tile) {
-        return tile.getBlockState().getBlock() instanceof MeMekanismMachineBlock;
-    }
-
-    public static void saveToItemStack(BlockEntity tile, HolderLookup.Provider registries, ItemStack stack) {
-        CompoundTag blockEntityData = stack.get(DataComponents.BLOCK_ENTITY_DATA) == null
-                ? new CompoundTag()
-                : stack.get(DataComponents.BLOCK_ENTITY_DATA).copyTag();
-        CompoundTag transferData = new CompoundTag();
-        transferData.put(TAG_ITEM_PATTERN_SLOTS, save(tile, registries));
-        transferData.put(TAG_ITEM_ME_STATE, saveMeState(tile, registries));
-        blockEntityData.put(TAG_ITEM_DATA, transferData);
-        BlockItem.setBlockEntityData(stack, tile.getType(), blockEntityData);
     }
 
     /**
@@ -137,7 +80,7 @@ public final class MePatternSlotTransfer {
      * vanilla loads back through the machine's own {@code loadAdditional} when the item is placed.
      */
     public static void saveUpgradeStateToItemStack(BlockEntity tile, HolderLookup.Provider registries, ItemStack stack) {
-        if (isNativeMeMachine(tile) || !(tile instanceof MeUpgradeableMachine machine) || !machine.isMeUpgradeTarget()
+        if (!(tile instanceof MeUpgradeableMachine machine) || !machine.isMeUpgradeTarget()
                 || !machine.isMeUpgradeActive() && !machine.getRecipeAeSupport().holdsBufferedItems()) {
             return;
         }
@@ -145,41 +88,6 @@ public final class MePatternSlotTransfer {
         CompoundTag data = existing == null ? new CompoundTag() : existing.copyTag();
         machine.saveMeState(data, registries);
         BlockItem.setBlockEntityData(stack, tile.getType(), data);
-    }
-
-    public static void loadFromItemStack(BlockEntity tile, HolderLookup.Provider registries, ItemStack stack) {
-        CustomData customData = stack.get(DataComponents.BLOCK_ENTITY_DATA);
-        if (customData == null) {
-            return;
-        }
-        CompoundTag blockEntityData = customData.copyTag();
-        CompoundTag transferData = blockEntityData.getCompound(TAG_ITEM_DATA);
-        if (transferData.isEmpty()) {
-            return;
-        }
-        if (!blockEntityData.contains("id") && isNativeMeMachine(tile)
-                && stack.is(tile.getBlockState().getBlock().asItem())) {
-            BlockItem.setBlockEntityData(stack, tile.getType(), blockEntityData);
-        }
-        CompoundTag patternSlots = transferData.getCompound(TAG_ITEM_PATTERN_SLOTS);
-        CompoundTag meState = transferData.getCompound(TAG_ITEM_ME_STATE);
-        AttachedItems stored = stack.getOrDefault(MekanismDataComponents.ATTACHED_ITEMS, AttachedItems.EMPTY);
-        int firstPattern = firstPatternSlot(tile);
-        for (int i = firstPattern; i < stored.containers().size(); i++) {
-            // See AbstractMeAeSupport#loadSlots: an empty tag must not delete a stored pattern.
-            if (!stored.containers().get(i).isEmpty()) {
-                removeIfEmpty(patternSlots, TAG_PATTERN_SLOT + (i - firstPattern));
-                removeIfEmpty(meState, TAG_PATTERN_SLOT + (i - firstPattern));
-            }
-        }
-        load(tile, registries, patternSlots);
-        loadMeState(tile, registries, meState);
-    }
-
-    private static void removeIfEmpty(CompoundTag tag, String key) {
-        if (tag.contains(key) && tag.getCompound(key).isEmpty()) {
-            tag.remove(key);
-        }
     }
 
     private static int inventorySize(BlockEntity tile) {
@@ -242,7 +150,7 @@ public final class MePatternSlotTransfer {
     /** The machine's own slots: pattern slots are always appended after them. */
     public static List<IInventorySlot> machineSlots(BlockEntity tile, List<IInventorySlot> slots) {
         List<BasicInventorySlot> patternSlots = getPatternSlots(tile);
-        if (patternSlots == null || patternSlots.isEmpty() || slots.size() <= patternSlots.size()
+        if (patternSlots == null || patternSlots.isEmpty() || slots.size() < patternSlots.size()
                 || slots.get(slots.size() - 1) != patternSlots.get(patternSlots.size() - 1)) {
             return slots;
         }
@@ -269,45 +177,11 @@ public final class MePatternSlotTransfer {
         }
     }
 
-    public static void dropAndClear(Level level, BlockPos pos, BlockEntity tile) {
-        if (level.isClientSide) {
-            return;
-        }
-        List<BasicInventorySlot> patternSlots = getPatternSlots(tile);
-        if (patternSlots == null) {
-            return;
-        }
-        for (BasicInventorySlot patternSlot : patternSlots) {
-            ItemStack stack = patternSlot.getStack();
-            if (!stack.isEmpty()) {
-                Block.popResource(level, pos, stack.copy());
-                patternSlot.setStack(ItemStack.EMPTY);
-            }
-        }
-    }
-
-    public static void copyMekanismComponents(BlockEntity source, TileEntityMekanism target, Block targetBlock) {
-        if (!(source instanceof TileEntityUpdateable updateable)) {
-            return;
-        }
-        ItemStack stack = new ItemStack(targetBlock);
-        stack.applyComponents(updateable.collectComponents());
-        target.applyComponentsFromItemStack(stack);
-    }
-
-    /** Item counterpart of {@link #copyMekanismComponents}, for upgrades made in a crafting grid. */
-    public static void copyMachineItemData(ItemStack source, ItemStack target) {
-        target.applyComponents(source.getComponentsPatch());
-        CustomData data = target.get(DataComponents.BLOCK_ENTITY_DATA);
-        if (data != null && target.getItem() instanceof BlockItem item) {
-            // Both machines read the same ME tags; only the owner named in the data differs.
-            String id = BuiltInRegistries.BLOCK.getKey(item.getBlock()).toString();
-            target.set(DataComponents.BLOCK_ENTITY_DATA, data.update(tag -> tag.putString("id", id)));
-        }
-    }
-
     @Nullable
     private static List<BasicInventorySlot> getPatternSlots(BlockEntity tile) {
+        if (tile instanceof MeUpgradeableMachine upgradeable && !upgradeable.isMeUpgradeTarget()) {
+            return null;
+        }
         if (tile instanceof MeAeMachine machine) {
             return machine.getPatternSlots();
         }

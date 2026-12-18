@@ -3,7 +3,6 @@ package com.beipuo.mekenergistics.upgrade;
 import com.beipuo.mekenergistics.api.upgrade.MePatternAutomation;
 import com.beipuo.mekenergistics.compat.OptionalCompatClasses;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineCatalog;
-import com.beipuo.mekenergistics.registry.ModBlocks;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -16,7 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 
-/** Adds the ME cards to every catalog-backed machine's native Mekanism upgrade component. */
+/** Adds the ME cards to native I/O machines and existing compatibility hosts. */
 public final class MeUpgradeSupportRegistrar {
     private static final String MEKANISM_MAGIC_MOD_ID = "mekanism_magic";
     /** Dimensional miner publishes the automation API but rejects pattern automation. */
@@ -38,6 +37,16 @@ public final class MeUpgradeSupportRegistrar {
         LinkedHashSet<Block> blocks = new LinkedHashSet<>();
         blocks.addAll(MePatternAutomation.resolveRegisteredBlocks());
         blocks.addAll(magicPatternUpgradeBlocks());
+        return List.copyOf(blocks);
+    }
+
+    public static List<Block> nativeUpgradeBlocks() {
+        List<Block> blocks = new ArrayList<>();
+        for (Block block : BuiltInRegistries.BLOCK) {
+            if (NativeMachineIoProfiles.supportsBlock(block)) {
+                blocks.add(block);
+            }
+        }
         return List.copyOf(blocks);
     }
 
@@ -68,12 +77,9 @@ public final class MeUpgradeSupportRegistrar {
             if (BuiltInRegistries.BLOCK.getKey(source).equals(spec.sourceBlockId())) {
                 targets.add(source);
             }
-            var meBlock = ModBlocks.getMachineBlock(spec.machine());
-            if (meBlock != null && meBlock.isBound()) {
-                targets.add(meBlock.get());
-            }
         });
         targets.addAll(externalPatternUpgradeBlocks());
+        targets.addAll(nativeUpgradeBlocks());
         targets.forEach(MeUpgradeSupportRegistrar::addMeUpgrades);
     }
 

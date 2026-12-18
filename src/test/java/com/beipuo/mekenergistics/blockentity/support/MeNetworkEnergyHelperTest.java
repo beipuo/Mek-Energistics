@@ -196,7 +196,6 @@ class MeNetworkEnergyHelperTest {
         assertTrue(lifecycleMixin.contains("@Inject(method = \"tickServer\""));
         assertTrue(lifecycleMixin.contains("TileEntityMekanism;onUpdateServer()Z"));
         assertTrue(lifecycleMixin.contains("TileEntityMekanism tile, CallbackInfo ci"));
-        assertTrue(lifecycleMixin.contains("state.getBlock() instanceof MeMekanismMachineBlock"));
         assertTrue(lifecycleMixin.contains("!upgradeable.isMeUpgradeTarget() || !upgradeable.isMeUpgradeActive()"));
         assertTrue(lifecycleMixin.contains("machine.getRecipeAeSupport().refillLocalEnergyBuffers()"));
         assertTrue(aeSupport.contains("ownerTile.getEnergyContainers(null)"));

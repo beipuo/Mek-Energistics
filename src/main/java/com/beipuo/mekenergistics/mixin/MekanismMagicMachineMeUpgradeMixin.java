@@ -51,7 +51,7 @@ public abstract class MekanismMagicMachineMeUpgradeMixin implements MeUpgradeRec
 
     @Override
     public MeUpgradeMachineProfile<?> getMeUpgradeProfile() {
-        return MePatternAutomationProfiles.forTile(mekenergistics$tile());
+        return MeUpgradeRecipeMachineAdapter.super.getMeUpgradeProfile();
     }
 
     @Override

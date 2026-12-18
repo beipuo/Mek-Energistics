@@ -152,6 +152,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
      */
     private MeInputLayout cachedInputLayout;
     private List<? extends MeOutputPort> cachedOutputPorts;
+    private final MeConfirmedDispatchCache dispatchCache = new MeConfirmedDispatchCache();
     /**
      * Output mode the cached structure was built for. Some owners (generic and infusing
      * machines) pick different input ports per output mode, and the mode can change through
@@ -178,14 +179,12 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         Object variant = this.ownerTile instanceof MePatternIoVariant owner ? owner.getPatternIoVariant() : null;
         if (!Objects.equals(variant, this.cachedIoVariant)) {
             this.cachedIoVariant = variant;
-            this.cachedInputLayout = null;
-            this.cachedOutputPorts = null;
+            invalidatePatternIoCache();
         }
         if (this.owner instanceof MeAeMachine aeMachine) {
             AeOutputMode mode = aeMachine.getAeOutputMode();
             if (mode != this.cachedIoMode) {
-                this.cachedInputLayout = null;
-                this.cachedOutputPorts = null;
+                invalidatePatternIoCache();
                 this.cachedIoMode = mode;
                 // Outputs the old mode kept back may be allowed now.
                 this.outputRetry.reset();
@@ -196,7 +195,10 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     private MeInputLayout patternInputLayout() {
         invalidateIoCacheIfModeChanged();
         if (this.cachedInputLayout == null) {
-            this.cachedInputLayout = this.owner.getPatternInputLayout().withSupply(this::suppliedKeys);
+            MeInputLayout layout = com.beipuo.mekenergistics.upgrade.NativeMachineIoProfiles.hasConfiguration(this.ownerTile)
+                    ? com.beipuo.mekenergistics.upgrade.NativeMachineIoProfiles.inputLayout(this.ownerTile)
+                    : this.owner.getPatternInputLayout();
+            this.cachedInputLayout = layout.withSupply(this::suppliedKeys);
         }
         return this.cachedInputLayout;
     }
@@ -204,7 +206,9 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     private List<? extends MeOutputPort> patternOutputPorts() {
         invalidateIoCacheIfModeChanged();
         if (this.cachedOutputPorts == null) {
-            this.cachedOutputPorts = List.copyOf(this.owner.getPatternOutputPorts());
+            this.cachedOutputPorts = List.copyOf(com.beipuo.mekenergistics.upgrade.NativeMachineIoProfiles.hasConfiguration(this.ownerTile)
+                    ? com.beipuo.mekenergistics.upgrade.NativeMachineIoProfiles.outputPorts(this.ownerTile)
+                    : this.owner.getPatternOutputPorts());
         }
         return this.cachedOutputPorts;
     }
@@ -213,6 +217,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     public final void invalidatePatternIoCache() {
         this.cachedInputLayout = null;
         this.cachedOutputPorts = null;
+        this.dispatchCache.clear();
     }
 
     public final MePatternIoAdapter getPatternIoAdapter() {
@@ -252,10 +257,14 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
     /** Routes pre-scaled counted inputs without invoking Mek-Energistics smart multiplication. */
     public final boolean routeDataPatternInputs(KeyCounter[] scaledInputs) {
+        return routeDataPatternInputs(null, scaledInputs);
+    }
+
+    public final boolean routeDataPatternInputs(@Nullable IPatternDetails pattern, KeyCounter[] scaledInputs) {
         if (scaledInputs == null || !this.nodeLifecycle.getMainNode().isActive() || isPatternBusy()) {
             return false;
         }
-        return routePatternInputs(scaledInputs);
+        return routePatternInputs(pattern, scaledInputs);
     }
 
     public final boolean pushPatternWithAdapter(IPatternDetails patternDetails, KeyCounter[] inputs) {
@@ -284,7 +293,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
                             this.owner.getGridNodePosition(), patternOwnerName(), patternDetails.getDefinition());
                     setSmartPatternMultiplicationEnabled(false);
                 },
-                () -> routePatternInputs(inputs));
+                () -> routePatternInputs(patternDetails, inputs));
         if (accepted) {
             this.owner.saveChanges();
             alertAeTicker();
@@ -326,11 +335,21 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     }
 
     private boolean routePatternInputs(KeyCounter[] inputs) {
-        boolean changed = patternInputLayout().route(inputs);
+        return routePatternInputs(null, inputs);
+    }
+
+    private boolean routePatternInputs(@Nullable IPatternDetails pattern, KeyCounter[] inputs) {
+        boolean changed = dispatchPatternInputs(patternInputLayout(), pattern, inputs);
         if (changed) {
             this.owner.saveChanges();
         }
         return changed;
+    }
+
+    private boolean dispatchPatternInputs(MeInputLayout layout, @Nullable IPatternDetails pattern, KeyCounter[] inputs) {
+        return this.dispatchCache.route(layout, pattern, inputs,
+                pattern != null && layout.supportsReusablePlan()
+                        && returnedOutputPorts().stream().noneMatch(port -> port.amount() > 0));
     }
 
     public final void requestPendingPatternRefund() {
@@ -367,10 +386,23 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         return releaseInputsRefusedByEmptyMachine(layout, changed) || releaseInputsWithoutLanes(layout) || changed;
     }
 
-    private record LayoutFeeder(MeInputLayout layout) implements MeSmartPatternMultiplication.CapacityAwareFeeder {
+    private final class LayoutFeeder implements MeSmartPatternMultiplication.CapacityAwareFeeder {
+        private final MeInputLayout layout;
+
+        private LayoutFeeder(MeInputLayout layout) {
+            this.layout = layout;
+        }
+
         @Override
         public boolean feed(KeyCounter[] inputs) {
-            return this.layout.route(inputs);
+            return dispatchPatternInputs(this.layout, null, inputs);
+        }
+
+        @Override
+        public boolean feed(AEKey definition, KeyCounter[] inputs) {
+            IPatternDetails pattern = patterns.stream().filter(candidate -> candidate.getDefinition().equals(definition))
+                    .findFirst().orElse(null);
+            return dispatchPatternInputs(this.layout, pattern, inputs);
         }
 
         @Override
@@ -1001,6 +1033,11 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             }
 
             @Override
+            public boolean submit(IPatternDetails pattern, KeyCounter[] inputs) {
+                return routeDataPatternInputs(pattern, inputs);
+            }
+
+            @Override
             public boolean isWorking() {
                 return ownerTile.getActive();
             }
@@ -1070,7 +1107,8 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
     public final boolean drainOutputPorts(AeOutputMode mode,
             List<? extends MeOutputPort> outputPorts) {
-        boolean changed = drainOutputPorts(mode, outputPorts, this::insertIntoNetwork);
+        boolean changed = drainOutputPorts(mode, outputPorts, this::insertIntoNetwork, this.dispatchCache::returned);
+        this.dispatchCache.finish();
         if (changed) {
             this.owner.saveChanges();
         }
@@ -1079,6 +1117,12 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
     static boolean drainOutputPorts(AeOutputMode mode,
             List<? extends MeOutputPort> outputPorts, BiFunction<AEKey, Long, Long> networkInserter) {
+        return drainOutputPorts(mode, outputPorts, networkInserter, (key, amount) -> {});
+    }
+
+    private static boolean drainOutputPorts(AeOutputMode mode,
+            List<? extends MeOutputPort> outputPorts, BiFunction<AEKey, Long, Long> networkInserter,
+            java.util.function.BiConsumer<AEKey, Long> returned) {
         boolean changed = false;
         for (MeOutputPort output : outputPorts) {
             long available = output.amount();
@@ -1086,9 +1130,10 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             if (key == null || !outputModeAllows(mode, key)) {
                 continue;
             }
-            long inserted = Math.min(available, Math.max(0, networkInserter.apply(key, available)));
-            if (inserted > 0) {
-                changed |= output.extract(inserted, mekanism.api.Action.EXECUTE) > 0;
+            long transferred = output.transfer(key, available, networkInserter);
+            if (transferred > 0) {
+                returned.accept(key, transferred);
+                changed = true;
             }
         }
         return changed;

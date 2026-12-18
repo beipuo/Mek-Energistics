@@ -271,6 +271,10 @@ public final class MeSmartPatternMultiplication {
 
         boolean feed(KeyCounter[] oneCraftInputs);
 
+        default boolean feed(AEKey definition, KeyCounter[] inputs) {
+            return feed(inputs);
+        }
+
         default Iterable<AEKey> activeInputKeys() {
             return List.of();
         }

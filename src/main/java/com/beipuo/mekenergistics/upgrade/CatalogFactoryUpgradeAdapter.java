@@ -8,6 +8,7 @@ public interface CatalogFactoryUpgradeAdapter extends MeUpgradeRecipeMachineAdap
 
     @Override
     default MeUpgradeMachineProfile<?> getMeUpgradeProfile() {
-        return MekanismFactoryUpgradeProfiles.forTile(meUpgradeTile(), this);
+        MeUpgradeMachineProfile<?> profile = MekanismFactoryUpgradeProfiles.forTile(meUpgradeTile(), this);
+        return profile != null ? profile : NativeMachineIoProfiles.forTile(meUpgradeTile());
     }
 }

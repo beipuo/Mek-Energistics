@@ -57,23 +57,17 @@ public abstract class TileEntityFactoryMeUpgradeMixin implements MeUpgradeRecipe
 
     @Override
     public com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport<?> getRecipeAeSupport() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? legacy.getAeSupport() : MeUpgradeRecipeMachineAdapter.super.getRecipeAeSupport();
+        return MeUpgradeRecipeMachineAdapter.super.getRecipeAeSupport();
     }
 
     @Override
     public AeOutputMode getAeOutputMode() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? legacy.getAeSupport().getAeOutputMode() : MeUpgradeRecipeMachineAdapter.super.getAeOutputMode();
+        return MeUpgradeRecipeMachineAdapter.super.getAeOutputMode();
     }
 
     @Override
     public void cycleAeOutputMode() {
-        if ((Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy) {
-            legacy.getAeSupport().cycleAeOutputMode();
-        } else {
-            MeUpgradeRecipeMachineAdapter.super.cycleAeOutputMode();
-        }
+        MeUpgradeRecipeMachineAdapter.super.cycleAeOutputMode();
     }
 
     /** Memoized upgrade profile; deliberately no initializer (see MeUpgradeProfileCache). */
@@ -140,16 +134,12 @@ public abstract class TileEntityFactoryMeUpgradeMixin implements MeUpgradeRecipe
 
     @Override
     public MeInputLayout getPatternInputLayout() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner.factoryPatternInputLayout(legacy)
-                : MeUpgradeRecipeMachineAdapter.super.getPatternInputLayout();
+        return MeUpgradeRecipeMachineAdapter.super.getPatternInputLayout();
     }
 
     @Override
     public List<? extends MeOutputPort> getPatternOutputPorts() {
-        return (Object) this instanceof com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner legacy
-                ? com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner.factoryPatternOutputPorts(legacy)
-                : MeUpgradeRecipeMachineAdapter.super.getPatternOutputPorts();
+        return MeUpgradeRecipeMachineAdapter.super.getPatternOutputPorts();
     }
 
     @Inject(method = "getInitialInventory", at = @At("RETURN"), cancellable = true)

@@ -80,6 +80,14 @@ public record MeInputLayout(List<? extends MeInputPort> ports,
                 : MePatternInputRouter.routeLanes(inputs, lanesFor(inputs));
     }
 
+    public boolean supportsReusablePlan() {
+        return this.lanes.isEmpty() && !this.ports.isEmpty() && this.supplied.get().isEmpty();
+    }
+
+    public MePatternInputRouter.Plan plan(KeyCounter[] inputs) {
+        return supportsReusablePlan() ? MePatternInputRouter.plan(inputs, this.ports) : null;
+    }
+
     public long maxAcceptedCopies(KeyCounter[] oneCraftInputs) {
         if (isEmpty()) {
             return 0;
@@ -107,8 +115,11 @@ public record MeInputLayout(List<? extends MeInputPort> ports,
         }
         Map<MeInputPort, Set<AEKey>> refused = new IdentityHashMap<>();
         for (KeyCounter input : inputs) {
-            AEKey key = input == null ? null : input.getFirstKey();
-            if (key != null) {
+            if (input == null) {
+                continue;
+            }
+            for (var entry : input) {
+                AEKey key = entry.getKey();
                 for (MeInputPort port : portsReservedFrom(key, keys, this.ports)) {
                     refused.computeIfAbsent(port, ignored -> new HashSet<>()).add(key);
                 }

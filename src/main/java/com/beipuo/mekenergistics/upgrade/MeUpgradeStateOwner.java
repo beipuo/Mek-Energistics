@@ -22,12 +22,6 @@ public interface MeUpgradeStateOwner {
         return true;
     }
 
-    /** True when the machine natively provides ME pattern-provider behavior without the pattern
-     * provider upgrade (native ME machines and factories). */
-    default boolean supportsNativePatternProvider() {
-        return false;
-    }
-
     /** True when the machine has no pattern inventory contents that would be orphaned by
      * uninstalling the pattern provider upgrade. */
     default boolean isPatternInventoryEmpty() {

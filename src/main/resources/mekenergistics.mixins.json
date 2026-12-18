@@ -49,7 +49,6 @@
     "TileEntityRotaryCondensentratorAccessor",
     "TileEntityFormulaicAssemblicatorAccessor",
     "TileEntityPressurizedReactionChamberAccessor",
-    "TileEntityUpdateableMixin",
     "BlockEntityMeUpgradeLifecycleMixin",
     "TileEntityElectricMachineMeUpgradeMixin",
     "TileEntityRecipeMachineMeUpgradeMixin",
@@ -96,6 +95,7 @@
     "EnrichmentChamberItemContainerCreatorMixin",
     "MekanismContainerPatternQuickMoveMixin",
     "IMePatternAutomationHostUpgradeMixin",
+    "ISideConfigurationMeUpgradeMixin",
     "TileEntityExternalPatternAutomationMeUpgradeMixin",
     "TileEntityMekanismMeUpgradeLifecycleMixin",
     "ae2.CraftingCpuLogicMixin",
@@ -106,13 +106,10 @@
     "dataenergistics.PatternProviderSyncHelperMixin",
     "extendedae.ContainerRenamerMixin",
     "dataenergistics.DataCountedCraftingProviderMixin",
-    "dataenergistics.DataCountedFactoryCraftingProviderMixin",
     "omnisequence.OmniBatchCraftingProviderMixin",
-    "omnisequence.OmniBatchFactoryCraftingProviderMixin",
     "omnisequence.OmniManagedCraftingCpuMixin",
     "neoecoae.NeoEcoParallelCraftingProviderMixin",
-    "thunderbolt.ThunderboltBatchCraftingProviderMixin",
-    "thunderbolt.ThunderboltBatchFactoryCraftingProviderMixin"
+    "thunderbolt.ThunderboltBatchCraftingProviderMixin"
   ],
   "injectors": {
     "defaultRequire": 1

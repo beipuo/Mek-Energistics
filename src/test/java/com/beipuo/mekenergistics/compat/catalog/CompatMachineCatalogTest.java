@@ -21,8 +21,6 @@ class CompatMachineCatalogTest {
                 "every machine needs a catalog entry");
         assertEquals(specs.size(), specs.stream().map(CompatMachineSpec::machine).distinct().count(),
                 "no machine may be described twice");
-        assertEquals(specs.size(), specs.stream().map(CompatMachineSpec::meBlockId).distinct().count(),
-                "two machines would collide on one registry id");
     }
 
     /**
@@ -33,7 +31,6 @@ class CompatMachineCatalogTest {
     void catalogDerivesTheFieldsThatAreNotCopiedFromTheEnum() {
         CompatMachineCatalog.all().forEach(spec -> {
             assertFalse(spec.machineTypeId().isBlank(), spec.machine().name());
-            assertNotNull(spec.sideConfigProfile(), spec.machine().name());
             if (spec.kind() != CompatMachineKind.MACHINE) {
                 assertNotNull(spec.tierId(), spec.machine().name());
             }

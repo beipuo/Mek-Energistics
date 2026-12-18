@@ -442,40 +442,6 @@ public final class MeUpgradeFeatureGameTests {
     }
 
     /** A native combiner has one lane per input, and its own patterns rest beside the interface card alone. */
-    @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
-    public static void patternProviderCardBringsBackNativePatternsBesideTheInterface(GameTestHelper helper) {
-        AEKey flint = AEItemKey.of(Items.FLINT);
-        AEKey cobblestone = AEItemKey.of(Items.COBBLESTONE);
-        AEKey gravel = AEItemKey.of(Items.GRAVEL);
-        setup(helper, "mekenergistics:me_combiner", AEItems.ITEM_CELL_1K.asItem());
-        helper.startSequence().thenExecuteAfter(1, () -> {
-                    machine(helper, MACHINE).getPatternSlots().getFirst().setStack(PatternDetailsHelper.encodeProcessingPattern(
-                            List.of(new GenericStack(flint, 1)), List.of(new GenericStack(gravel, 1))));
-                    install(helper, MACHINE, MeUpgradeType.OUTPUT_INTERFACE);
-                    support(helper, MACHINE).getInterfaceConfig().setStack(0, new GenericStack(cobblestone, 8));
-                })
-                .thenExecuteAfter(40, () -> {
-                    seed(helper, cobblestone, 100);
-                    helper.assertTrue(!craftable(helper, gravel), "the interface alone offers patterns");
-                    install(helper, MACHINE, MeUpgradeType.PATTERN_PROVIDER);
-                })
-                .thenExecuteAfter(40, () -> {
-                    helper.assertTrue(craftable(helper, gravel), "the second card did not bring the pattern back");
-                    var machine = machine(helper, MACHINE);
-                    KeyCounter input = new KeyCounter();
-                    input.add(flint, 1);
-                    helper.assertTrue(machine.pushPattern(machine.getAvailablePatterns().getFirst(),
-                            new KeyCounter[] {input}), "a pattern without the supplied input was refused");
-                })
-                .thenWaitUntil(() -> helper.assertTrue(network(helper, gravel) == 1, "no gravel was made"))
-                .thenExecuteAfter(5, () -> {
-                    tile(helper, MACHINE).getComponent().removeUpgrade(MeMekanismUpgrades.patternProvider(), false);
-                    helper.assertTrue(support(helper, MACHINE).isInterfaceOnly(), "the card was not removed");
-                })
-                .thenExecuteAfter(10, () -> helper.assertTrue(!craftable(helper, gravel), "the pattern is still offered"))
-                .thenSucceed();
-    }
-
     /** The supplied chemical never runs out, so it must not count as leftovers worth waiting for. */
     @GameTest(template = "empty_3x3x3", timeoutTicks = 400)
     public static void impossibleCraftsReturnDespiteSuppliedInputs(GameTestHelper helper) {
@@ -541,11 +507,6 @@ public final class MeUpgradeFeatureGameTests {
     @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
     public static void suppliedFactoryOfEvolvedMekanism(GameTestHelper helper) {
         suppliedCombiner(helper, "evolvedmekanism:overclocked_combining_factory", Items.BLUE_DYE, List.of(Items.RED_DYE), Items.PURPLE_DYE, 4, false);
-    }
-
-    @GameTest(template = "empty_3x3x3", timeoutTicks = 500)
-    public static void suppliedNativeFactory(GameTestHelper helper) {
-        suppliedCombiner(helper, "mekenergistics:me_ultimate_combining_factory", Items.COBBLESTONE, List.of(Items.FLINT), Items.GRAVEL, 1, true);
     }
 
     /** Every block that takes all three upgrades runs with them, and its state survives saving. */
@@ -617,39 +578,6 @@ public final class MeUpgradeFeatureGameTests {
     }
 
     /** The cobblestone left in the machine is of no use to the flint once nothing supplies more of it. */
-    @GameTest(template = "empty_3x3x3", timeoutTicks = 600)
-    public static void queuedCraftsReturnWhenTheSupplyIsCleared(GameTestHelper helper) {
-        AEKey flint = AEItemKey.of(Items.FLINT);
-        AEKey cobblestone = AEItemKey.of(Items.COBBLESTONE);
-        setup(helper, "mekenergistics:me_combiner", AEItems.ITEM_CELL_1K.asItem());
-        helper.startSequence().thenExecuteAfter(1, () -> {
-                    install(helper, MACHINE, MeUpgradeType.OUTPUT_INTERFACE);
-                    install(helper, MACHINE, MeUpgradeType.PATTERN_PROVIDER);
-                    tile(helper, MACHINE).setControlType(RedstoneControl.HIGH);
-                    machine(helper, MACHINE).getPatternSlots().getFirst().setStack(PatternDetailsHelper.encodeProcessingPattern(
-                            List.of(new GenericStack(flint, 1)), List.of(new GenericStack(AEItemKey.of(Items.GRAVEL), 1))));
-                    support(helper, MACHINE).getInterfaceConfig().setStack(0, new GenericStack(cobblestone, 8));
-                    machine(helper, MACHINE).setSmartPatternMultiplicationEnabled(true);
-                    tile(helper, MACHINE).getInventorySlots(null).stream().filter(InputInventorySlot.class::isInstance)
-                            .skip(1).findFirst().orElseThrow().setStack(new ItemStack(Items.COBBLESTONE, 8));
-                })
-                .thenExecuteAfter(40, () -> {
-                    var machine = machine(helper, MACHINE);
-                    KeyCounter input = new KeyCounter();
-                    input.add(flint, 100);
-                    helper.assertTrue(support(helper, MACHINE).enqueueSmartPattern(machine.getAvailablePatterns().getFirst(),
-                            new KeyCounter[] {input}), "the crafts were not queued");
-                })
-                .thenExecuteAfter(40, () -> {
-                    helper.assertTrue(support(helper, MACHINE).isPatternBusy(), "nothing waits");
-                    support(helper, MACHINE).getInterfaceConfig().setStack(0, null);
-                })
-                .thenExecuteAfter(100, () -> helper.assertTrue(support(helper, MACHINE).isPatternBusy(),
-                        "there is no time left to set up the interface again"))
-                .thenExecuteAfter(200, () -> helper.assertTrue(!support(helper, MACHINE).isPatternBusy()
-                        && network(helper, flint) == 36, "flint returned: " + network(helper, flint))).thenSucceed();
-    }
-
     @GameTest(template = "empty_3x3x3", timeoutTicks = 200)
     public static void furtherPassiveCardsRaiseTheLimit(GameTestHelper helper) {
         AEKey ore = AEItemKey.of(Items.IRON_ORE);

@@ -32,7 +32,7 @@ class MekanismMagicUpgradeProfilesTest {
     private static final Path UPGRADE_REGISTRAR = Path.of(
             "src/main/java/com/beipuo/mekenergistics/upgrade/MeUpgradeSupportRegistrar.java");
     private static final Path BLOCK_ENTITIES = Path.of(
-            "src/main/java/com/beipuo/mekenergistics/registry/ModBlockEntities.java");
+            "src/main/java/com/beipuo/mekenergistics/registry/MeUpgradeCapabilities.java");
     private static final Path BUILD_GRADLE = Path.of("build.gradle");
     private static final Path MODS_TOML = Path.of("src/main/templates/META-INF/neoforge.mods.toml");
 
@@ -74,7 +74,6 @@ class MekanismMagicUpgradeProfilesTest {
 
     @Test
     void magicAutomationIdentityHasNoMeBlockVariant() {
-        assertFalse(CompatMachineCatalog.hasMeVariant(MeMekanismMachine.MEKANISM_MAGIC_AUTOMATION));
         assertEquals("magic_automation", MeMekanismMachine.MEKANISM_MAGIC_AUTOMATION.baseName());
     }
 

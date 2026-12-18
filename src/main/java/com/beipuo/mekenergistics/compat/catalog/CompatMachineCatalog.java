@@ -16,32 +16,7 @@ public final class CompatMachineCatalog {
     private static final Map<MeMekanismMachine, CompatMachineSpec> MACHINES = buildCatalog();
     private static final Map<ResourceLocation, CompatMachineSpec> MACHINES_BY_SOURCE_ID = buildSourceIdIndex();
 
-    /**
-     * Machines that deliberately have no ME variant. Sensor, pass-through and mobility blocks have
-     * no AE-relevant item/chemical I/O, so they must never be registered as nominal ME blocks
-     * without a grid host. {@link #hasMeVariant(MeMekanismMachine)} is the traversal entry point
-     * for the closure contract, so a new machine lands in exactly one world: fully wired for AE,
-     * or explicitly listed here.
-     */
-    private static final Set<MeMekanismMachine> NO_ME_VARIANT = Set.of(
-            MeMekanismMachine.DIGITAL_MINER,
-            MeMekanismMachine.ELECTRIC_PUMP,
-            MeMekanismMachine.FLUIDIC_PLENISHER,
-            MeMekanismMachine.TELEPORTER,
-            MeMekanismMachine.RESISTIVE_HEATER,
-            MeMekanismMachine.LOGISTICAL_SORTER,
-            MeMekanismMachine.DIMENSIONAL_STABILIZER,
-            MeMekanismMachine.OREDICTIONIFICATOR,
-            MeMekanismMachine.MODIFICATION_STATION,
-            MeMekanismMachine.SEISMIC_VIBRATOR,
-            // Magic machines keep their original blocks and only accept ME cards via upgrades.
-            MeMekanismMachine.MEKANISM_MAGIC_AUTOMATION);
-
     private CompatMachineCatalog() {
-    }
-
-    public static boolean hasMeVariant(MeMekanismMachine machine) {
-        return !NO_ME_VARIANT.contains(machine);
     }
 
     public static CompatMachineSpec get(MeMekanismMachine machine) {
@@ -111,11 +86,9 @@ public final class CompatMachineCatalog {
                 provider,
                 machine,
                 sourceBlockId(machine, provider),
-                ResourceLocation.fromNamespaceAndPath("mekenergistics", machine.registryName()),
                 kind,
                 machine.tierId(),
                 machine.machineTypeId(),
-                sideConfigProfile(machine, route, kind),
                 route,
                 family,
                 requirements);
@@ -129,66 +102,6 @@ public final class CompatMachineCatalog {
                 ? CompatMod.EMEKE.modId()
                 : provider.modId();
         return ResourceLocation.fromNamespaceAndPath(namespace, machine.baseName());
-    }
-
-    private static CompatSideConfigProfile sideConfigProfile(MeMekanismMachine machine,
-            CompatRegistrationRoute route, CompatMachineKind kind) {
-        if (machine.factoryType() != null && kind != CompatMachineKind.MACHINE) {
-            return switch (machine.factoryType()) {
-                case SMELTING, ENRICHING, CRUSHING, SAWING -> CompatSideConfigProfile.ELECTRIC;
-                case COMPRESSING, INFUSING -> CompatSideConfigProfile.ADVANCED;
-                case COMBINING -> CompatSideConfigProfile.EXTRA;
-                case PURIFYING, INJECTING -> CompatSideConfigProfile.ADVANCED_INPUT_ONLY;
-            };
-        }
-        if (route == CompatRegistrationRoute.MEKMM_FACTORY
-                || route == CompatRegistrationRoute.MEKE_MEKMM_FACTORY
-                || route == CompatRegistrationRoute.EMEKE_MEKMM_FACTORY) {
-            return switch (machine.machineTypeId()) {
-                case "stamping", "pressing" -> CompatSideConfigProfile.EXTRA;
-                case "planting", "replicating" -> CompatSideConfigProfile.ADVANCED_INPUT_ONLY;
-                default -> CompatSideConfigProfile.ELECTRIC;
-            };
-        }
-        if (kind == CompatMachineKind.ADVANCED_FACTORY) {
-            return switch (machine.machineTypeId()) {
-                case "oxidizing", "pigment_extracting" -> CompatSideConfigProfile.CHEMICAL_OUT;
-                case "dissolving" -> CompatSideConfigProfile.DISSOLUTION;
-                case "washing" -> CompatSideConfigProfile.WASHER;
-                case "pressurised_reacting" -> CompatSideConfigProfile.REACTION;
-                case "crystallizing" -> CompatSideConfigProfile.CRYSTALLIZER;
-                case "centrifuging" -> CompatSideConfigProfile.CENTRIFUGE;
-                case "liquifying" -> CompatSideConfigProfile.LIQUIFIER;
-                case "painting" -> CompatSideConfigProfile.PAINTING;
-                case "planting", "replicating" -> CompatSideConfigProfile.ADVANCED_INPUT_ONLY;
-                default -> CompatSideConfigProfile.ELECTRIC;
-            };
-        }
-        return switch (machine.identity()) {
-            case PLANTING_STATION, REPLICATOR -> CompatSideConfigProfile.ADVANCED_INPUT_ONLY;
-            case ENRICHMENT_CHAMBER, CRUSHER, ENERGIZED_SMELTER, PRECISION_SAWMILL ->
-                    CompatSideConfigProfile.ELECTRIC;
-            case OSMIUM_COMPRESSOR, METALLURGIC_INFUSER -> CompatSideConfigProfile.ADVANCED;
-            case ALLOYER, COMBINER, FORMULAIC_ASSEMBLICATOR -> CompatSideConfigProfile.EXTRA;
-            case PURIFICATION_CHAMBER, CHEMICAL_INJECTION_CHAMBER, ANTIPROTONIC_NUCLEOSYNTHESIZER ->
-                    CompatSideConfigProfile.ADVANCED_INPUT_ONLY;
-            case PRESSURIZED_REACTION_CHAMBER -> CompatSideConfigProfile.REACTION;
-            case CHEMICAL_CRYSTALLIZER -> CompatSideConfigProfile.CRYSTALLIZER;
-            case CHEMICAL_DISSOLUTION_CHAMBER -> CompatSideConfigProfile.DISSOLUTION;
-            case CHEMICAL_INFUSER, LARGE_CHEMICAL_INFUSER -> CompatSideConfigProfile.CHEMICAL_INFUSING;
-            case CHEMICAL_OXIDIZER, PIGMENT_EXTRACTOR -> CompatSideConfigProfile.CHEMICAL_OUT;
-            case CHEMICAL_WASHER -> CompatSideConfigProfile.WASHER;
-            case ROTARY_CONDENSENTRATOR, LARGE_ROTARY_CONDENSENTRATOR -> CompatSideConfigProfile.ROTARY;
-            case ELECTROLYTIC_SEPARATOR, LARGE_ELECTROLYTIC_SEPARATOR -> CompatSideConfigProfile.SEPARATOR;
-            case SOLAR_NEUTRON_ACTIVATOR, LARGE_SOLAR_NEUTRON_ACTIVATOR -> CompatSideConfigProfile.SOLAR_NEUTRON_ACTIVATOR;
-            case LARGE_ANTIPROTONIC_NUCLEOSYNTHESIZER -> CompatSideConfigProfile.ADVANCED_INPUT_ONLY;
-            case ISOTOPIC_CENTRIFUGE -> CompatSideConfigProfile.CENTRIFUGE;
-            case NUTRITIONAL_LIQUIFIER -> CompatSideConfigProfile.LIQUIFIER;
-            case PIGMENT_MIXER -> CompatSideConfigProfile.PIGMENT_MIXER;
-            case PAINTING_MACHINE -> CompatSideConfigProfile.PAINTING;
-            case OREDICTIONIFICATOR -> CompatSideConfigProfile.OREDICTIONIFICATOR;
-            default -> CompatSideConfigProfile.ELECTRIC;
-        };
     }
 
     private static Set<CompatRequirement> requirements(MeMekanismMachine machine, CompatMod provider,
@@ -252,9 +165,6 @@ public final class CompatMachineCatalog {
     }
 
     private static boolean computeAvailable(CompatMachineSpec spec) {
-        if (!spec.machine().hasMeVariant()) {
-            return false;
-        }
         for (CompatRequirement requirement : spec.requirements()) {
             boolean available = switch (requirement) {
                 case MEKMM -> OptionalCompatClasses.hasMekmm();

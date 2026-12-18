@@ -5,11 +5,11 @@ package com.beipuo.mekenergistics.upgrade;
  * additive capability of the modes that run patterns, never a mode of its own.
  */
 public enum MeMachineMode {
-    /** Neither card installed; native ME machines still run their built-in patterns. */
+    /** Neither card installed. */
     NONE,
     /** ME pattern provider upgrade installed (optionally with passive crafting). */
     PATTERN_PROVIDER,
-    /** ME supply interface upgrade alone; it also suspends the patterns of native ME machines. */
+    /** ME supply interface upgrade alone. */
     OUTPUT_INTERFACE,
     /** Both cards: the interface keeps some inputs stocked and patterns deliver the others. */
     COMBINED;

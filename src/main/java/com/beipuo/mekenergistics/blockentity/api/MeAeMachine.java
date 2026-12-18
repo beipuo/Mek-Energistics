@@ -18,7 +18,6 @@ import com.beipuo.mekenergistics.upgrade.MeUpgradeType;
 import com.beipuo.mekenergistics.blockentity.support.MeOwnerHelper;
 import com.beipuo.mekenergistics.blockentity.slot.PatternSlotInternalInventory;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
-import com.beipuo.mekenergistics.registry.ModBlocks;
 import java.util.List;
 import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
 import mekanism.common.inventory.slot.BasicInventorySlot;
@@ -101,7 +100,7 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
     MeMekanismMachine getMachine();
 
     default ItemStack getTerminalIconStack() {
-        return new ItemStack(ModBlocks.getMachineBlock(getMachine()).get());
+        return new ItemStack(getAeOwnerTile().getBlockState().getBlock());
     }
 
     default String getCustomPatternTerminalName() {
@@ -206,7 +205,7 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
 
     default Component getPatternTerminalDisplayName() {
         String customName = getCustomPatternTerminalName();
-        return customName.isBlank() ? Component.translatable(getMachine().translationKey()) : Component.literal(customName);
+        return customName.isBlank() ? getAeOwnerTile().getBlockState().getBlock().getName() : Component.literal(customName);
     }
 
     @Override

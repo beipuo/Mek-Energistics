@@ -21,18 +21,24 @@ import net.neoforged.neoforge.common.extensions.IBlockEntityExtension;
  * centralized in {@link MeUpgradeRecipeMachineRuntime}.</p>
  */
 public interface MeUpgradeRecipeMachineAdapter extends MeUpgradeableMachine, MeUpgradeStateOwner, IBlockEntityExtension {
-    MeUpgradeRecipeMachineRuntime getOrCreateMeUpgradeRuntime();
+    default MeUpgradeRecipeMachineRuntime getOrCreateMeUpgradeRuntime() {
+        return MePatternAutomationRuntimes.getOrCreate((mekanism.common.tile.base.TileEntityMekanism) this);
+    }
 
-    MeUpgradeRecipeMachineRuntime getExistingMeUpgradeRuntime();
+    default MeUpgradeRecipeMachineRuntime getExistingMeUpgradeRuntime() {
+        return MePatternAutomationRuntimes.getExisting((mekanism.common.tile.base.TileEntityMekanism) this);
+    }
+
+    @Override
+    default MeUpgradeMachineProfile<?> getMeUpgradeProfile() {
+        var tile = (mekanism.common.tile.base.TileEntityMekanism) this;
+        MeUpgradeMachineProfile<?> profile = NativeMachineIoProfiles.forTile(tile);
+        return profile != null ? profile : MePatternAutomationProfiles.forTile(tile);
+    }
 
     @Override
     default MeUpgradeContainer getMeUpgradeContainer() {
         return getOrCreateMeUpgradeRuntime().upgrades();
-    }
-
-    @Override
-    default boolean supportsNativePatternProvider() {
-        return getOrCreateMeUpgradeRuntime().supportsNativePatternProvider();
     }
 
     @Override
@@ -46,13 +52,15 @@ public interface MeUpgradeRecipeMachineAdapter extends MeUpgradeableMachine, MeU
     }
 
     @Override
+    @SuppressWarnings({"rawtypes", "unchecked"})
     default boolean isMeUpgradeTarget() {
-        return getOrCreateMeUpgradeRuntime().matches(getMeUpgradeProfile());
+        MeUpgradeMachineProfile profile = getMeUpgradeProfile();
+        return profile != null && profile.matches((mekanism.common.tile.base.TileEntityMekanism) this);
     }
 
     @Override
     default boolean isMeUpgradeActive() {
-        return getOrCreateMeUpgradeRuntime().active(isMeUpgradeTarget());
+        return isMeUpgradeTarget() && getOrCreateMeUpgradeRuntime().active(true);
     }
 
     @Override
@@ -93,7 +101,9 @@ public interface MeUpgradeRecipeMachineAdapter extends MeUpgradeableMachine, MeU
 
     @Override
     default void createMeNodeIfActive() {
-        getOrCreateMeUpgradeRuntime().createNodeIfActive(isMeUpgradeActive());
+        if (isMeUpgradeActive()) {
+            getOrCreateMeUpgradeRuntime().createNodeIfActive(true);
+        }
     }
 
     @Override
@@ -111,7 +121,9 @@ public interface MeUpgradeRecipeMachineAdapter extends MeUpgradeableMachine, MeU
 
     @Override
     default void addMeTrackers(MekanismContainer container) {
-        getOrCreateMeUpgradeRuntime().addTrackers(container, isMeUpgradeTarget());
+        if (isMeUpgradeTarget()) {
+            getOrCreateMeUpgradeRuntime().addTrackers(container, true);
+        }
     }
 
     @Override
@@ -124,7 +136,7 @@ public interface MeUpgradeRecipeMachineAdapter extends MeUpgradeableMachine, MeU
 
     @Override
     default void loadMeState(CompoundTag tag, HolderLookup.Provider registries) {
-        if (!tag.isEmpty()) {
+        if (!tag.isEmpty() && isMeUpgradeTarget()) {
             getOrCreateMeUpgradeRuntime().load(tag, registries);
         }
     }

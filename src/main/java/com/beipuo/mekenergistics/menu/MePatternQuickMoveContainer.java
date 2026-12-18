@@ -19,6 +19,10 @@ public interface MePatternQuickMoveContainer {
         }
         List<BasicInventorySlot> patternSlots;
         if (tile instanceof MeAeMachine aeMachine) {
+            if (!(aeMachine instanceof com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine upgradeable)
+                    || !upgradeable.isMeUpgradeActive() || MeAeMachine.modeOf(aeMachine).isInterfaceOnly()) {
+                return stack;
+            }
             patternSlots = aeMachine.getPatternSlots();
         } else {
             return stack;

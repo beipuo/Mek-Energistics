@@ -14,13 +14,13 @@ public final class ThunderboltBatchCompat {
 
     public static long getBatchCapacity(AbstractMeAeSupport<?> support,
             boolean smartMultiplicationEnabled, IPatternDetails details) {
-        return getBatchCapacity(target(support), smartMultiplicationEnabled, details);
+        return getBatchCapacity(target(support, details), smartMultiplicationEnabled, details);
     }
 
     public static long pushBatch(AbstractMeAeSupport<?> support,
             boolean smartMultiplicationEnabled, IPatternDetails details,
             KeyCounter[] oneCopyTemplate, long maxCraft) {
-        return pushBatch(target(support), smartMultiplicationEnabled,
+        return pushBatch(target(support, details), smartMultiplicationEnabled,
                 details, oneCopyTemplate, maxCraft);
     }
 
@@ -77,7 +77,7 @@ public final class ThunderboltBatchCompat {
         return true;
     }
 
-    private static BatchTarget target(AbstractMeAeSupport<?> support) {
+    private static BatchTarget target(AbstractMeAeSupport<?> support, IPatternDetails pattern) {
         return new BatchTarget() {
             @Override
             public boolean isBusy() {
@@ -96,7 +96,7 @@ public final class ThunderboltBatchCompat {
 
             @Override
             public boolean routeInputs(KeyCounter[] scaledInputs) {
-                return support.routeDataPatternInputs(scaledInputs);
+                return support.routeDataPatternInputs(pattern, scaledInputs);
             }
         };
     }

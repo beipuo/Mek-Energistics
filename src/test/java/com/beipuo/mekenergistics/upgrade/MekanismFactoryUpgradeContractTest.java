@@ -35,8 +35,6 @@ class MekanismFactoryUpgradeContractTest {
             "src/main/java/com/beipuo/mekenergistics/mixin/TileEntityItemFactoryMeUpgradeEnergyMixin.java");
     private static final Path CHEMICAL_ENERGY_MIXIN = Path.of(
             "src/main/java/com/beipuo/mekenergistics/mixin/TileEntityChemicalFactoryMeUpgradeEnergyMixin.java");
-    private static final Path FACTORY_AE_MACHINE = Path.of(
-            "src/main/java/com/beipuo/mekenergistics/blockentity/api/MeFactoryAeMachine.java");
 
     @Test
     void everyVanillaTierAndFactoryTypeHasAnUpgradeDescriptor() {
@@ -182,30 +180,6 @@ class MekanismFactoryUpgradeContractTest {
     }
 
     @Test
-    void factoryUpgradeMixinsKeepLegacyMeFactoryIoConcrete() throws IOException {
-        Set<String> roots = Set.of(
-                "TileEntityFactoryMeUpgradeMixin",
-                "MekExtrasFactoryMeUpgradeMixin",
-                "MekmmFactoryMeUpgradeMixin",
-                "MekExtrasMoreMachineFactoryMeUpgradeMixin",
-                "EmExtrasFactoryMeUpgradeMixin",
-                "EmExtrasMoreMachineFactoryMeUpgradeMixin",
-                "AdvancedFactoryMeUpgradeMixin",
-                "MekExtrasAdvancedFactoryMeUpgradeMixin",
-                "EMExtrasAdvancedFactoryMeUpgradeMixin");
-
-        for (String root : roots) {
-            String mixin = Files.readString(mixinSource(root));
-            assertTrue(mixin.contains("MeFactoryIoOwner.factoryPatternInputLayout(legacy)"), root);
-            assertTrue(mixin.contains("MeFactoryIoOwner.factoryPatternOutputPorts(legacy)"), root);
-            assertTrue(mixin.contains("legacy.getAeSupport()"), root);
-            assertTrue(mixin.contains("getRecipeAeSupport()"), root);
-            assertTrue(mixin.contains("getAeOutputMode()"), root);
-            assertTrue(mixin.contains("cycleAeOutputMode()"), root);
-        }
-    }
-
-    @Test
     void factoryMixinRoutesAllParallelInputsOutputsAndSecondaryResources() throws IOException {
         String source = Files.readString(FACTORY_MIXIN);
         assertTrue(source.contains("autoSortedFactoryItemInput(this.inputSlots)"));
@@ -234,43 +208,12 @@ class MekanismFactoryUpgradeContractTest {
     }
 
     @Test
-    void existingFactoryInterfaceSpecializesTheSharedAeMachineContract() throws IOException {
-        String source = Files.readString(FACTORY_AE_MACHINE);
-
-        assertTrue(source.contains("MeFactoryAeMachine extends MeNativeMachine"));
-        assertTrue(source.contains("getRecipeAeSupport()"));
-        assertTrue(source.contains("return getAeSupport();"));
-    }
-
-    @Test
-    void factoryMixinProvidesConcreteMainNodeBridge() throws IOException {
-        String source = Files.readString(FACTORY_AE_MACHINE);
-
-        assertTrue(source.contains("MeFactoryAeMachine extends MeNativeMachine"));
-        assertTrue(source.contains("return getAeSupport();"));
-    }
-
-    @Test
     void bothFactoryRecipeFamiliesBindDynamicEnergyBeforeInstallation() throws IOException {
         for (Path mixin : new Path[]{ITEM_ENERGY_MIXIN, CHEMICAL_ENERGY_MIXIN}) {
             String source = Files.readString(mixin);
             assertTrue(source.contains("machine.isMeUpgradeTarget()"));
             assertTrue(source.contains("wrapRecipeEnergy(tile.getEnergyContainer()"));
         }
-    }
-
-    @Test
-    void factoryItemsAndBlocksReceivePatternSlotsAndGridCapability() throws IOException {
-        String attachment = Files.readString(Path.of(
-                "src/main/java/com/beipuo/mekenergistics/mixin/EnrichmentChamberItemContainerCreatorMixin.java"));
-        String capabilities = Files.readString(Path.of(
-                "src/main/java/com/beipuo/mekenergistics/registry/ModBlockEntities.java"));
-        assertTrue(attachment.contains("type == ContainerType.ITEM && index >= creators.size()"),
-                "the item container creator mixin must fabricate the ME pattern slot for any item whose"
-                + "attached item containers exceed the vanilla creators, covering every factory family");
-        assertFalse(capabilities.contains("filter(spec -> !spec.machine().isFactory()"));
-        assertTrue(capabilities.contains("CompatMachineCatalog.available()"));
-        assertTrue(capabilities.contains("machine.isMeUpgradeActive() ? machine : null"));
     }
 
     @Test
@@ -318,15 +261,6 @@ class MekanismFactoryUpgradeContractTest {
         String build = Files.readString(Path.of("build.gradle"));
         assertFalse(build.contains("mekanism-empowered"),
                 "build.gradle must not declare Mekanism Empowered or Empowered Core dependencies");
-    }
-
-    @Test
-    void legacyMeFactoryReloadWakesPausedRecipeMonitorsAfterNodeRestore() throws IOException {
-        String source = Files.readString(Path.of(
-                "src/main/java/com/beipuo/mekenergistics/blockentity/support/MeFactoryAeSupport.java"));
-
-        assertTrue(source.contains("factory.unpauseRecipeMonitors()"),
-                "restoring a factory node must also wake its paused recipe monitors");
     }
 
     private static Map<CompatMachineFamily, FactoryMixinCoverage> factoryMixins() {

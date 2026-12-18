@@ -9,11 +9,9 @@ public record CompatMachineSpec(
         CompatMod provider,
         MeMekanismMachine machine,
         ResourceLocation sourceBlockId,
-        ResourceLocation meBlockId,
         CompatMachineKind kind,
         @Nullable String tierId,
         String machineTypeId,
-        CompatSideConfigProfile sideConfigProfile,
         CompatRegistrationRoute route,
         CompatMachineFamily family,
         Set<CompatRequirement> requirements) {

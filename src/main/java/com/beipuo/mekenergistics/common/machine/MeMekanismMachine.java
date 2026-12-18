@@ -1,7 +1,6 @@
 package com.beipuo.mekenergistics.common.machine;
 
 import com.beipuo.mekenergistics.compat.OptionalCompatClasses;
-import com.beipuo.mekenergistics.compat.catalog.CompatFactoryTierGraph;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineCatalog;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineFamily;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineKind;
@@ -12,11 +11,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.LongSupplier;
-import mekanism.api.tier.BaseTier;
 import mekanism.common.content.blocktype.FactoryType;
 import mekanism.common.tier.FactoryTier;
-import net.minecraft.network.chat.TextColor;
 import org.jetbrains.annotations.Nullable;
 
 public final class MeMekanismMachine implements Comparable<MeMekanismMachine> {
@@ -408,22 +404,8 @@ public final class MeMekanismMachine implements Comparable<MeMekanismMachine> {
         return CompatMachineCatalog.isAvailable(this);
     }
 
-    public boolean hasMeVariant() {
-        return CompatMachineCatalog.hasMeVariant(this);
-    }
-
-    @Nullable
-    public BaseTier baseTier() {
-        FactoryTier tier = factoryTier();
-        return tier == null ? null : tier.getBaseTier();
-    }
-
     public String baseName() {
         return definition.baseName();
-    }
-
-    public String registryName() {
-        return "me_" + definition.baseName();
     }
 
     public boolean isMekmmLargeMachine() {
@@ -448,157 +430,14 @@ public final class MeMekanismMachine implements Comparable<MeMekanismMachine> {
         return definition.englishName();
     }
 
-    public String translationKey() {
-        return "block.mekenergistics." + registryName();
-    }
-
-    public String descriptionKey() {
-        if (isFactory()) {
-            return "description.mekanism.factory";
-        }
-        if (definition.family().provider() == CompatMod.MEKANISM) {
-            return "description.mekanism." + definition.baseName();
-        }
-        return "description.mekenergistics.machine";
-    }
-
-    @Nullable
-    public TextColor nameColor() {
-        if (definition.family().provider() == CompatMod.MEKE) {
-            return OptionalCompatClasses.getMekanismExtrasTierColor(definition.tierId());
-        }
-        if (definition.family().provider() == CompatMod.EMEKE) {
-            return OptionalCompatClasses.getEvolvedMekanismExtrasTierColor(definition.tierId());
-        }
-        BaseTier tier = baseTier();
-        return tier == null ? null : tier.getColor();
-    }
-
-    public String serializedName() {
-        return name().toLowerCase(Locale.ROOT);
-    }
-
-    public boolean hasSecondaryItemInput() {
-        return MeMachineIoProfile.hasSecondaryItemInput(this);
-    }
-
-    public boolean hasChemicalInput() {
-        return MeMachineIoProfile.hasChemicalInput(this);
-    }
-
-    public boolean hasRecipeLogic() {
-        return MeMachineIoProfile.hasRecipeLogic(this);
-    }
-
-    public boolean hasAdvancedChemicalInput() {
-        return MeMachineIoProfile.hasAdvancedChemicalInput(this);
-    }
-
-    public boolean hasSecondaryOutput() {
-        return MeMachineIoProfile.hasSecondaryOutput(this);
-    }
-
-    public SlotLayout slotLayout() {
-        return MeMachineIoProfile.slotLayout(this);
-    }
-
-    public LongSupplier energyUsage() {
-        return MeMachineEnergyProfile.usage(this);
-    }
-
-    public LongSupplier energyStorage() {
-        return MeMachineEnergyProfile.storage(this);
-    }
-
-    @Nullable
-    public MeMekanismMachine getBasicFactory() {
-        return CompatFactoryTierGraph.basicFactory(this);
-    }
-
-    @Nullable
-    public MeMekanismMachine getNextFactory() {
-        return CompatFactoryTierGraph.nextFactory(this);
-    }
-
-    @Nullable
-    public static MeMekanismMachine getBaseMachine(FactoryType type) {
-        return type == null ? null : CompatFactoryTierGraph.findBaseMachine(
-                CompatMod.MEKANISM, type.getRegistryNameComponent());
-    }
-
     @Nullable
     public static MeMekanismMachine getFactory(FactoryTier tier, FactoryType type) {
-        return tier == null || type == null ? null : CompatFactoryTierGraph.findFactory(
-                CompatMod.MEKANISM, tier.name().toLowerCase(Locale.ROOT), type.getRegistryNameComponent());
-    }
-
-    @Nullable
-    public static MeMekanismMachine getEvolvedFactory(String tierName, FactoryType type) {
-        return type == null ? null : getEvolvedFactory(tierName, type.getRegistryNameComponent());
-    }
-
-    @Nullable
-    public static MeMekanismMachine getEvolvedFactory(String tierName, String typeName) {
-        return CompatFactoryTierGraph.findFactory(CompatMod.EMEK, tierName, typeName);
-    }
-
-    @Nullable
-    public static MeMekanismMachine getFactory(FactoryTier tier, String typeName) {
-        if (tier == null || typeName == null) {
+        if (tier == null || type == null) {
             return null;
         }
-        String tierName = tier.name().toLowerCase(Locale.ROOT);
-        MeMekanismMachine core = CompatFactoryTierGraph.findFactory(CompatMod.MEKANISM, tierName, typeName);
-        return core != null ? core : CompatFactoryTierGraph.findFactory(CompatMod.EMEK, tierName, typeName);
-    }
-
-    @Nullable
-    public static MeMekanismMachine getEvolvedMekanismExtrasFactory(String tierName, FactoryType type) {
-        return type == null ? null : getEvolvedMekanismExtrasFactory(tierName, type.getRegistryNameComponent());
-    }
-
-    @Nullable
-    public static MeMekanismMachine getEvolvedMekanismExtrasFactory(String tierName, String typeName) {
-        return CompatFactoryTierGraph.findFactory(CompatMod.EMEKE, tierName, typeName);
-    }
-
-    @Nullable
-    public static MeMekanismMachine getMoreMachineFactory(FactoryTier tier, String typeName) {
-        return tier == null ? null : CompatFactoryTierGraph.findFactory(
-                CompatRegistrationRoute.MEKMM_FACTORY, tier.name().toLowerCase(Locale.ROOT), typeName);
-    }
-
-    @Nullable
-    public static MeMekanismMachine getExtraMoreMachineFactory(String tierName, String typeName) {
-        return CompatFactoryTierGraph.findFactory(
-                CompatRegistrationRoute.MEKE_MEKMM_FACTORY, tierName, typeName);
-    }
-
-    @Nullable
-    public static MeMekanismMachine getMoreMachineAdvancedFactory(FactoryTier tier, String typeName) {
-        return tier == null ? null : CompatFactoryTierGraph.findFactory(
-                CompatRegistrationRoute.MEKMM_ADVANCED_FACTORY, tier.name().toLowerCase(Locale.ROOT), typeName);
-    }
-
-    @Nullable
-    public static MeMekanismMachine getExtraMoreMachineAdvancedFactory(String tierName, String typeName) {
-        return CompatFactoryTierGraph.findFactory(
-                CompatRegistrationRoute.MEKE_MEKMM_ADVANCED_FACTORY, tierName, typeName);
-    }
-
-    @Nullable
-    public static MeMekanismMachine getExtraFactory(String tierName, FactoryType type) {
-        return type == null ? null : getExtraFactory(tierName, type.getRegistryNameComponent());
-    }
-
-    @Nullable
-    public static MeMekanismMachine getExtraFactory(String tierName, String typeName) {
-        return CompatFactoryTierGraph.findFactory(CompatRegistrationRoute.MEKE_FACTORY, tierName, typeName);
-    }
-
-    @Nullable
-    public static MeMekanismMachine getByRegistryName(String registryName) {
-        return CompatFactoryTierGraph.findByRegistryName(registryName);
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("mekanism",
+                tier.name().toLowerCase(Locale.ROOT) + "_" + type.getRegistryNameComponent() + "_factory");
+        return CompatMachineCatalog.findBySourceBlockId(id).map(spec -> spec.machine()).orElse(null);
     }
 
     @Nullable
@@ -607,10 +446,4 @@ public final class MeMekanismMachine implements Comparable<MeMekanismMachine> {
                 ? OptionalCompatClasses.getEvolvedFactoryTier(definition.tierId()) : null;
     }
 
-    public enum SlotLayout {
-        SINGLE_ITEM,
-        ITEM_CHEMICAL,
-        DOUBLE_ITEM,
-        SAWING
-    }
 }

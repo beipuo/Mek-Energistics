@@ -102,8 +102,7 @@ public final class MeUpgradeContainer {
         if (conflict != null) {
             return MeUpgradeConflictPolicy.Result.conflict(conflict);
         }
-        if (type == MeUpgradeType.PASSIVE_CRAFTING && !this.owner.supportsNativePatternProvider()
-                && !isInstalled(MeUpgradeType.PATTERN_PROVIDER)) {
+        if (type == MeUpgradeType.PASSIVE_CRAFTING && !isInstalled(MeUpgradeType.PATTERN_PROVIDER)) {
             return MeUpgradeConflictPolicy.Result.missingPrerequisite();
         }
         return MeUpgradeConflictPolicy.Result.ok();

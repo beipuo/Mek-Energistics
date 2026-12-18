@@ -48,7 +48,7 @@ public interface MeUpgradeableMachine extends MeAeMachine, MeSmartCableConnectio
         if (!customName.isBlank()) {
             return Component.literal(customName);
         }
-        // ME blocks extend upgradeable third-party tiles and have no upgrade profile themselves.
+        // Fall back to the original block's name if the host has no specialized profile.
         MeUpgradeMachineProfile<?> profile = getMeUpgradeProfile();
         return profile == null ? meUpgradeTile().getBlockState().getBlock().getName() : profileTerminalName(profile);
     }

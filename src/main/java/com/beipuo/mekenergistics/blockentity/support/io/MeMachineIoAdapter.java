@@ -33,6 +33,10 @@ public final class MeMachineIoAdapter {
         return itemInput(slot, AutomationType.INTERNAL);
     }
 
+    public static MeInputPort nativeItemInput(IInventorySlot slot) {
+        return itemInput(slot, AutomationType.EXTERNAL);
+    }
+
     /** Mirrors a player's insertion into a dedicated conversion/extra slot. */
     public static MeInputPort manualItemInput(@Nullable IInventorySlot slot) {
         return itemInput(slot, AutomationType.MANUAL);
@@ -191,6 +195,14 @@ public final class MeMachineIoAdapter {
     }
 
     public static MeInputPort chemicalInput(@Nullable IChemicalTank tank) {
+        return chemicalInput(tank, AutomationType.INTERNAL);
+    }
+
+    public static MeInputPort nativeChemicalInput(IChemicalTank tank) {
+        return chemicalInput(tank, AutomationType.EXTERNAL);
+    }
+
+    private static MeInputPort chemicalInput(@Nullable IChemicalTank tank, AutomationType automation) {
         if (tank == null) {
             return UNAVAILABLE_INPUT;
         }
@@ -221,7 +233,7 @@ public final class MeMachineIoAdapter {
                     return 0;
                 }
                 ChemicalStack offered = chemicalKey.getStack().copyWithAmount(amount);
-                ChemicalStack remainder = tank.insert(offered, action, AutomationType.INTERNAL);
+                ChemicalStack remainder = tank.insert(offered, action, automation);
                 return offered.getAmount() - remainder.getAmount();
             }
 
@@ -248,6 +260,14 @@ public final class MeMachineIoAdapter {
     }
 
     public static MeInputPort fluidInput(@Nullable IExtendedFluidTank tank) {
+        return fluidInput(tank, AutomationType.INTERNAL);
+    }
+
+    public static MeInputPort nativeFluidInput(IExtendedFluidTank tank) {
+        return fluidInput(tank, AutomationType.EXTERNAL);
+    }
+
+    private static MeInputPort fluidInput(@Nullable IExtendedFluidTank tank, AutomationType automation) {
         if (tank == null) {
             return UNAVAILABLE_INPUT;
         }
@@ -278,7 +298,7 @@ public final class MeMachineIoAdapter {
                     return 0;
                 }
                 FluidStack offered = fluidKey.toStack((int) amount);
-                FluidStack remainder = tank.insert(offered, action, AutomationType.INTERNAL);
+                FluidStack remainder = tank.insert(offered, action, automation);
                 return offered.getAmount() - remainder.getAmount();
             }
 
@@ -336,6 +356,65 @@ public final class MeMachineIoAdapter {
             @Override public void restore(Object state) { tank.setStack(((FluidStack) state).copy()); }
             @Override public void shrink(long amount) { tank.shrinkStack((int) amount, Action.EXECUTE); }
         });
+    }
+
+    public static MeOutputPort nativeItemOutput(IInventorySlot slot) {
+        return nativeOutput(itemOutput(slot), (amount, action) ->
+                (long) slot.extractItem((int) Math.min(Integer.MAX_VALUE, amount), action, AutomationType.EXTERNAL).getCount());
+    }
+
+    public static MeOutputPort nativeChemicalOutput(IChemicalTank tank) {
+        return nativeOutput(chemicalOutput(tank), (amount, action) ->
+                tank.extract(amount, action, AutomationType.EXTERNAL).getAmount());
+    }
+
+    public static MeOutputPort nativeFluidOutput(IExtendedFluidTank tank) {
+        return nativeOutput(fluidOutput(tank), (amount, action) ->
+                (long) tank.extract((int) Math.min(Integer.MAX_VALUE, amount), action, AutomationType.EXTERNAL).getAmount());
+    }
+
+    private static MeOutputPort nativeOutput(MeOutputPort delegate,
+            java.util.function.BiFunction<Long, Action, Long> extract) {
+        return new MeOutputPort() {
+            @Override public Object container() { return delegate.container(); }
+            @Override public AEKey key() { return delegate.key(); }
+            @Override public long amount() { return extract(delegate.amount(), Action.SIMULATE); }
+            @Override public long extract(long amount, Action action) { return amount <= 0 ? 0 : extract.apply(amount, action); }
+            @Override public Object snapshot() { return delegate.snapshot(); }
+            @Override public void restore(Object snapshot) { delegate.restore(snapshot); }
+
+            @Override
+            public long transfer(AEKey key, long amount, java.util.function.BiFunction<AEKey, Long, Long> networkInserter) {
+                Object before = delegate.snapshot();
+                long extracted;
+                try {
+                    extracted = extract(amount, Action.EXECUTE);
+                } catch (RuntimeException exception) {
+                    delegate.restore(before);
+                    return 0;
+                }
+                if (extracted <= 0) {
+                    return 0;
+                }
+                if (extracted > amount) {
+                    delegate.restore(before);
+                    return 0;
+                }
+                long inserted;
+                try {
+                    inserted = Math.min(extracted, Math.max(0, networkInserter.apply(key, extracted)));
+                } catch (RuntimeException exception) {
+                    delegate.restore(before);
+                    throw exception;
+                }
+                if (inserted < extracted) {
+                    // Restore rejected output; only the already validated extraction may remain removed.
+                    delegate.restore(before);
+                    delegate.extract(inserted, Action.EXECUTE);
+                }
+                return inserted;
+            }
+        };
     }
 
     private static MeOutputPort output(Object container, OutputAccess access) {

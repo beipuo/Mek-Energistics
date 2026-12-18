@@ -47,11 +47,6 @@ public abstract class FormulaicAssemblicatorMeUpgradeMixin implements MeUpgradea
     }
 
     @Override
-    public boolean supportsNativePatternProvider() {
-        return mekenergistics$runtime().supportsNativePatternProvider();
-    }
-
-    @Override
     public boolean isPatternInventoryEmpty() {
         return mekenergistics$runtime().isPatternInventoryEmpty();
     }
@@ -68,14 +63,14 @@ public abstract class FormulaicAssemblicatorMeUpgradeMixin implements MeUpgradea
 
     @Override
     public MeUpgradeMachineProfile<?> getMeUpgradeProfile() {
-        if (!mekenergistics$isSourceBlock()) return null;
+        if (!mekenergistics$isSourceBlock()) return com.beipuo.mekenergistics.upgrade.NativeMachineIoProfiles.forTile(mekenergistics$tile());
         return new MeUpgradeMachineProfile<>(candidate -> candidate == mekenergistics$tile(),
                 candidate -> getPatternInputLayout(), candidate -> getPatternOutputPorts(),
                 MeMekanismMachine.FORMULAIC_ASSEMBLICATOR,
                 candidate -> new net.minecraft.world.item.ItemStack(candidate.getBlockState().getBlock()),
                 candidate -> candidate.getBlockState().getBlock().getName());
     }
-    @Override public boolean isMeUpgradeTarget() { return mekenergistics$isSourceBlock(); }
+    @Override public boolean isMeUpgradeTarget() { return getMeUpgradeProfile() != null; }
     @Override public boolean isMeUpgradeActive() { return mekenergistics$runtime().active(isMeUpgradeTarget()); }
     @Override public AbstractMeAeSupport<?> getRecipeAeSupport() { return mekenergistics$runtime().support(); }
     @Override public AeOutputMode getAeOutputMode() { return mekenergistics$runtime().outputMode(); }

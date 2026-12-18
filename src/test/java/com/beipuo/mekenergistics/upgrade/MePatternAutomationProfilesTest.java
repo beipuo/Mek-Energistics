@@ -205,7 +205,7 @@ class MePatternAutomationProfilesTest {
         String registrar = Files.readString(Path.of(
                 "src/main/java/com/beipuo/mekenergistics/upgrade/MeUpgradeSupportRegistrar.java"));
         String blockEntities = Files.readString(Path.of(
-                "src/main/java/com/beipuo/mekenergistics/registry/ModBlockEntities.java"));
+                "src/main/java/com/beipuo/mekenergistics/registry/MeUpgradeCapabilities.java"));
         String mixins = Files.readString(Path.of("src/main/resources/mekenergistics.mixins.json"));
         assertTrue(registrar.contains("MePatternAutomation.resolveRegisteredBlocks()"));
         assertTrue(registrar.contains("externalPatternUpgradeBlocks()"));

@@ -2,7 +2,6 @@ package com.beipuo.mekenergistics.gametest;
 
 import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.api.MeFactoryIoOwner;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineCatalog;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeConflictPolicy;
@@ -205,33 +204,6 @@ public final class MeFactoryUpgradeGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty_3x3x3", timeoutTicks = 2 * SharedConstants.TICKS_PER_SECOND)
-    public static void legacyMeFactoryRemainsAlwaysOn(GameTestHelper helper) {
-        String id = "mekenergistics:me_basic_enriching_factory";
-        BlockPos position = new BlockPos(1, 1, 1);
-        helper.setBlock(position, requiredBlock(id));
-        helper.startSequence()
-                .thenExecuteAfter(2, () -> {
-                    BlockEntity blockEntity = helper.getBlockEntity(position);
-                    helper.assertTrue(blockEntity instanceof MeFactoryIoOwner,
-                            id + " must retain its legacy ME factory contract");
-                    MeFactoryIoOwner legacy = (MeFactoryIoOwner) blockEntity;
-                    helper.assertTrue(!legacy.getPatternSlots().isEmpty(),
-                            id + " must retain permanent pattern slots");
-                    helper.assertTrue(legacy.getMainNode().getNode() != null,
-                            id + " must create its permanent AE node without an upgrade");
-                    helper.assertTrue(blockEntity instanceof MeUpgradeStateOwner,
-                            id + " must own ME upgrade state");
-                    MeUpgradeStateOwner owner = (MeUpgradeStateOwner) blockEntity;
-                    helper.assertTrue(owner.supportsNativePatternProvider(),
-                            id + " must be a native pattern provider");
-                    helper.assertTrue(owner.getMeUpgradeContainer()
-                                    .canInstall(MeUpgradeType.PASSIVE_CRAFTING, 1).successful(),
-                            id + " must support the passive crafting upgrade");
-                })
-                .thenSucceed();
-    }
-
     @GameTest(template = "empty_3x3x3", timeoutTicks = 4 * SharedConstants.TICKS_PER_SECOND)
     public static void machineUpgradePageOne(GameTestHelper helper) {
         runMachineUpgradePage(helper, 0);
@@ -259,7 +231,9 @@ public final class MeFactoryUpgradeGameTests {
 
     private static void runMachineUpgradePage(GameTestHelper helper, int page) {
         List<String> roots = CompatMachineCatalog.available()
-                .filter(spec -> !spec.machine().isFactory() && spec.machine().hasRecipeLogic())
+                .filter(spec -> !spec.machine().isFactory()
+                        && com.beipuo.mekenergistics.upgrade.NativeMachineIoProfiles.supportsBlock(
+                                BuiltInRegistries.BLOCK.get(spec.sourceBlockId())))
                 .map(spec -> spec.sourceBlockId().toString())
                 .toList();
         int start = page * 9;
