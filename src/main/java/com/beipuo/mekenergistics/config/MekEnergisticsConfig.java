@@ -12,10 +12,10 @@ public final class MekEnergisticsConfig {
     private static final int DEFAULT_PATTERN_PAGES = 2;
     private static final int MIN_PATTERN_PAGES = 1;
     private static final int MAX_PATTERN_PAGES = 16;
+    public static final int MAX_PATTERN_CACHE_BYTES = (MAX_PATTERN_PAGES * PATTERN_SLOTS_PER_PAGE + 7) / 8;
 
     private static ModConfigSpec.IntValue patternPages;
     private static ModConfigSpec.BooleanValue passiveCraftingUsesEnergy;
-    private static ModConfigSpec.BooleanValue preferAppliedFluxNetworkFe;
     private static ModConfigSpec.BooleanValue preferNetworkEnergy;
     private static ModConfigSpec serverSpec;
 
@@ -23,14 +23,14 @@ public final class MekEnergisticsConfig {
     }
 
     public static void register(ModContainer container) {
-        container.registerConfig(ModConfig.Type.SERVER, buildServerSpec());
+        container.registerConfig(ModConfig.Type.SYNCED, buildServerSpec());
     }
 
     /**
      * Values that decide machine container structure and energy routing. These must be identical on
      * both sides of a connection: {@link #patternSlots()} feeds inventory slot indices, so a client
-     * disagreeing with the server would mis-index every slot interaction. SERVER configs are synced
-     * to connected clients, COMMON ones are not.
+     * disagreeing with the server would mis-index every slot interaction. SYNCED configs are sent
+     * to connected clients when they join.
      */
     private static ModConfigSpec buildServerSpec() {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -41,15 +41,10 @@ public final class MekEnergisticsConfig {
                         "Requires a world restart: the slot layout of loaded machines cannot change while they exist.")
                 .worldRestart()
                 .defineInRange("patternPages", DEFAULT_PATTERN_PAGES, MIN_PATTERN_PAGES, MAX_PATTERN_PAGES);
-        preferAppliedFluxNetworkFe = builder
-                .comment("Prefer FE stored in Applied Flux cells when an ME machine is connected to an AE network.",
-                        "When enabled, Applied Flux FE is drained before AE network energy.",
-                        "When disabled, AE network energy is drained before Applied Flux FE.")
-                .define("preferAppliedFluxNetworkFe", false);
         preferNetworkEnergy = builder
                 .comment("Prefer network energy when an ME machine is connected to an AE network.",
-                        "When enabled, AE/Applied Flux energy is drained before the machine's local FE buffer.",
-                        "When disabled, the local FE buffer is drained before network energy.")
+                        "When enabled, refill the local FE buffer from AE below 50% capacity.",
+                        "When disabled, wait until below 25% and refill to 50%.")
                 .define("preferNetworkEnergy", true);
         passiveCraftingUsesEnergy = builder
                 .comment("Make the ME Passive Crafting upgrade pay AE power for the inputs it takes from the network,",
@@ -69,10 +64,6 @@ public final class MekEnergisticsConfig {
 
     public static int patternSlots() {
         return patternPages() * PATTERN_SLOTS_PER_PAGE;
-    }
-
-    public static boolean preferAppliedFluxNetworkFe() {
-        return serverReady() && preferAppliedFluxNetworkFe.get();
     }
 
     public static boolean preferNetworkEnergy() {

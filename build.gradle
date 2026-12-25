@@ -1,7 +1,7 @@
 plugins {
     id 'java-library'
     id 'maven-publish'
-    id 'net.neoforged.moddev' version '2.0.141'
+    id 'net.neoforged.moddev' version '2.0.151'
     id 'idea'
 }
 
@@ -24,20 +24,14 @@ sourceSets.main.resources {
 
 repositories {
     maven {
-        name = "Modmaven"
-        url = uri("https://modmaven.dev/")
-    }
-    maven {
         name = "CurseMaven"
         url = uri("https://cursemaven.com")
+        content { includeGroup("curse.maven") }
     }
     maven {
         name = "Modrinth"
         url = uri("https://api.modrinth.com/maven")
-    }
-    maven {
-        name = "IllusiveC4"
-        url = uri("https://maven.theillusivec4.top/")
+        content { includeGroup("maven.modrinth") }
     }
     mavenCentral()
 }
@@ -50,20 +44,12 @@ def debugRuns = providers.gradleProperty('mekenergistics.debugRuns')
         .map { it.toBoolean() }
         .orElse(false)
 
-// Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+// Mojang ships Java 25 to end users in 26.4.1, so mods should target Java 25.
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 neoForge {
     // Specify the version of NeoForge to use.
     version = project.neo_version
-
-    parchment {
-        mappingsVersion = project.parchment_mappings_version
-        minecraftVersion = project.parchment_minecraft_version
-    }
-
-    // This line is optional. Access Transformers are automatically detected
-    accessTransformers = project.files('src/main/resources/META-INF/accesstransformer.cfg')
 
     // Default run configurations.
     // These can be tweaked, removed, or duplicated as needed.
@@ -124,49 +110,12 @@ dependencies {
         }
     }
 
-    devMod('appliedenergistics2', 'curse.maven:applied-energistics-2-223794:8992605', true)
-    devMod('jei', 'curse.maven:jei-238222:8870333', true)
-    devMod('jade', 'curse.maven:jade-324717:7545219', true)
-    devMod('ExtendedAE', 'curse.maven:ex-pattern-provider-892005:8025439', true)
-    devMod('AppliedFlux', 'curse.maven:applied-flux-965012:8204513', true)
-    devMod('mekmm', 'curse.maven:mekanism-more-machine-1275257:8659501', true)
-    devMod('ae2lt', 'curse.maven:ae2-lightning-tech-1527395:9374836')
-    devMod('kotlinforforge', 'curse.maven:kotlin-for-forge-351264:8335665')
-    devMod('advancedae', 'curse.maven:advancedae-1084104:7849217')
-    devMod('curios', 'curse.maven:curios-309927:6529130')
-    devMod('geckolib', 'curse.maven:geckolib-388172:7707149')
-    devMod('occultism', 'curse.maven:occultism-361026:8592809')
-    devMod('modonomicon', 'maven.modrinth:modonomicon:1.21.1-1.120.4')
-    devMod('SmartBrainLib', 'curse.maven:smartbrainlib-661293:5513418')
-    devMod('guideme', 'curse.maven:guideme-1173950:8420861')
-    devMod('ldlib2', 'curse.maven:ldlib-626676:8940836')
-    devMod('extendedae_plus', 'curse.maven:extendedae-plus-1337639:8379620')
-    devMod('neoecoae', 'curse.maven:neo-eco-ae-extension-1460639:9455087')
-    devMod('data_energistics', 'curse.maven:data-energistics-1565514:9095664')
-    devMod('thunderbolt', 'curse.maven:thunderbolt-core-1631756:9363797')
-
-    implementation "curse.maven:mekanism-268560:7904058"                // mekanism 10.7.19
-    implementation "curse.maven:applied-mekanistics-574300:7096962"     // appmek 1.6.3
-
-    compileOnly "curse.maven:iglee-library-541199:7000755"              // igleelib 1.21.1-1.2.7
-    compileOnly "curse.maven:evolved-mekanism-1230085:7599592"          // evolvedmekanism 1.2.1-fix3
-    compileOnly "curse.maven:evolved-mekanism-extras-1268159:8678947"   // emextras 1.2.2
-    compileOnly "curse.maven:mekanism-extras-1026040:8677677"           // mekanism_extras 1.4.1
-    compileOnly "curse.maven:glodium-957920:5821676"                    // glodium 1.21-2.2-neoforge
-    compileOnly "curse.maven:mekanism-magic-1660500:8697428"            // mekanism_magic, IMekanismMagicAutomation host
-
-    localRuntime "curse.maven:mekanism-generators-268566:7904061"       // mekanismgenerators 10.7.19
-    localRuntime "curse.maven:ae2-jei-integration-1074338:7727898"      // ae2jeiintegration 1.2.1
-    localRuntime "curse.maven:iglee-library-541199:7000755"             // igleelib 1.21.1-1.2.7
-    localRuntime "curse.maven:evolved-mekanism-1230085:7599592"         // evolvedmekanism 1.2.1-fix3
-    localRuntime "curse.maven:evolved-mekanism-extras-1268159:8678947"  // emextras 1.2.2
-    localRuntime "curse.maven:mekanism-extras-1026040:8677677"          // mekanism_extras 1.4.1
-    localRuntime "curse.maven:productivebees-377897:8022994"            // productivebees 1.21.1-13.13.5
-    localRuntime "curse.maven:building-gadgets-298187:6850515"          // buildinggadgets2 1.3.9
-    localRuntime "curse.maven:omni-cells-1359517:8050965"               // ae2omnicells 1.1.6
-    localRuntime "curse.maven:glodium-957920:5821676"                   // glodium 1.21-2.2-neoforge
-    localRuntime "curse.maven:mekanism-card-1495058:8498626"
-    localRuntime "curse.maven:mekanism-magic-1660500:8697428"           // mekanism_magic, local compatibility runtime
+    devMod('Mekanism', 'curse.maven:mekanism-268560:10584303', true)
+    devMod('appliedenergistics2', 'curse.maven:applied-energistics-2-223794:10421486', true)
+    devMod('guideme', 'maven.modrinth:guideme:26.4.3-alpha')
+    devMod('jei', 'maven.modrinth:jei:dxwMsmOi', true) // 32.5.0.18 NeoForge
+    devMod('mezz_config', 'maven.modrinth:mezzconfig:kfdIZlNI')
+    devMod('Jade', 'maven.modrinth:jade:26.4.3+neoforge', true)
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
@@ -176,7 +125,6 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             minecraft_version      : minecraft_version,
             minecraft_version_range: minecraft_version_range,
             neo_version            : neo_version,
-            loader_version_range   : loader_version_range,
             mod_id                 : mod_id,
             mod_name               : mod_name,
             mod_license            : mod_license,
@@ -202,7 +150,7 @@ publishing {
     }
     repositories {
         maven {
-            url "file://${project.projectDir}/repo"
+            url = uri("repo")
         }
     }
 }

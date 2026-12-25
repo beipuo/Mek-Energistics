@@ -1,8 +1,6 @@
 package com.beipuo.mekenergistics.upgrade;
 
-import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
-import com.beipuo.mekenergistics.blockentity.support.io.MeInfusionModePolicy;
 import com.beipuo.mekenergistics.blockentity.support.io.MeMachineIoAdapter;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
@@ -21,12 +19,12 @@ import mekanism.common.tile.machine.TileEntityMetallurgicInfuser;
 import mekanism.common.tile.machine.TileEntityPrecisionSawmill;
 import mekanism.common.tile.prefab.TileEntityAdvancedElectricMachine;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 
 /** Slot/tank profiles for Mekanism recipe-machine classes that are not electric-machine subclasses. */
 public final class MekanismRecipeUpgradeProfiles {
-    private static final Map<ResourceLocation, MeMekanismMachine> MACHINES = CompatMachineCatalog.all()
+    private static final Map<Identifier, MeMekanismMachine> MACHINES = CompatMachineCatalog.available()
             .filter(spec -> !spec.machine().isFactory())
             .collect(Collectors.toUnmodifiableMap(spec -> spec.sourceBlockId(), spec -> spec.machine(), (left, right) -> left));
 
@@ -41,7 +39,7 @@ public final class MekanismRecipeUpgradeProfiles {
     }
 
     public static boolean isSupportedBlockItem(ItemStack stack) {
-        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(
+        Identifier id = BuiltInRegistries.BLOCK.getKey(
                 net.minecraft.world.level.block.Block.byItem(stack.getItem()));
         return CompatMachineCatalog.findBySourceBlockId(id)
                 .map(spec -> !spec.machine().isFactory())
@@ -49,7 +47,7 @@ public final class MekanismRecipeUpgradeProfiles {
     }
 
     public static boolean isSupportedFactoryBlockItem(ItemStack stack) {
-        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(
+        Identifier id = BuiltInRegistries.BLOCK.getKey(
                 net.minecraft.world.level.block.Block.byItem(stack.getItem()));
         return CompatMachineCatalog.findBySourceBlockId(id)
                 .map(spec -> spec.machine().family()
@@ -62,7 +60,6 @@ public final class MekanismRecipeUpgradeProfiles {
         return profile(tile, machine,
                 candidate -> MeInputLayout.unordered(List.of(
                         MeMachineIoAdapter.itemInput(((TileEntityAdvancedElectricMachineAccessor) candidate).mekenergistics$getInputSlot()),
-                        MeMachineIoAdapter.chemicalInput(candidate.chemicalTank),
                         MeMachineIoAdapter.itemInput(((TileEntityAdvancedElectricMachineAccessor) candidate).mekenergistics$getSecondarySlot()))),
                 candidate -> List.of(MeMachineIoAdapter.itemOutput(
                         ((TileEntityAdvancedElectricMachineAccessor) candidate).mekenergistics$getOutputSlot())));
@@ -91,17 +88,11 @@ public final class MekanismRecipeUpgradeProfiles {
     private static MeUpgradeMachineProfile<TileEntityMetallurgicInfuser> infuser(
             TileEntityMetallurgicInfuser tile, MeMekanismMachine machine) {
         return profile(tile, machine,
-                candidate -> MeInfusionModePolicy.isConversionMode(
-                                ((MeAeMachine) candidate).getAeOutputMode())
-                        ? MeInputLayout.unordered(List.of(MeMachineIoAdapter.itemInput(
-                                ((TileEntityMetallurgicInfuserAccessor) candidate).mekenergistics$getInfusionSlot())))
-                        : MeInputLayout.unordered(List.of(
-                                MeMachineIoAdapter.itemInput(((TileEntityMetallurgicInfuserAccessor) candidate).mekenergistics$getInputSlot()),
-                                MeMachineIoAdapter.manualItemInput(((TileEntityMetallurgicInfuserAccessor) candidate).mekenergistics$getInfusionSlot()),
-                                MeMachineIoAdapter.chemicalInput(candidate.infusionTank))),
-                candidate -> List.of(
-                        MeMachineIoAdapter.itemOutput(((TileEntityMetallurgicInfuserAccessor) candidate).mekenergistics$getOutputSlot()),
-                        MeMachineIoAdapter.chemicalOutput(candidate.infusionTank)));
+                candidate -> MeInputLayout.unordered(List.of(
+                        MeMachineIoAdapter.itemInput(((TileEntityMetallurgicInfuserAccessor) candidate).mekenergistics$getInputSlot()),
+                        MeMachineIoAdapter.manualItemInput(((TileEntityMetallurgicInfuserAccessor) candidate).mekenergistics$getInfusionSlot()))),
+                candidate -> List.of(MeMachineIoAdapter.itemOutput(
+                        ((TileEntityMetallurgicInfuserAccessor) candidate).mekenergistics$getOutputSlot())));
     }
 
     private static <TILE extends TileEntityMekanism> MeUpgradeMachineProfile<TILE> profile(

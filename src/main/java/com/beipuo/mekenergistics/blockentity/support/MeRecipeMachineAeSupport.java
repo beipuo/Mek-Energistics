@@ -4,24 +4,15 @@ import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 
 import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.networking.security.IActionHost;
-import appeng.api.networking.security.IActionSource;
 import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
-import com.beipuo.mekenergistics.blockentity.support.io.MeInfusionModePolicy;
 import com.beipuo.mekenergistics.upgrade.MePassiveOrder;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import mekanism.api.IContentsListener;
-import mekanism.api.recipes.MekanismRecipe;
-import mekanism.api.recipes.cache.CachedRecipe;
-import mekanism.common.capabilities.energy.MachineEnergyContainer;
-import mekanism.common.content.blocktype.FactoryType;
 import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.inventory.container.sync.SyncableBoolean;
 import mekanism.common.inventory.container.sync.SyncableInt;
 import mekanism.common.inventory.container.sync.SyncableLong;
 import mekanism.common.tile.base.TileEntityMekanism;
-import mekanism.common.tile.factory.TileEntityFactory;
-import mekanism.common.tile.machine.TileEntityMetallurgicInfuser;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 
@@ -35,7 +26,7 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
             Consumer<AeOutputMode> outputModeSetter) {
         container.track(SyncableInt.create(this.owner::getPassiveCraftingCards, this::setClientPassiveCraftingCards));
         container.track(SyncableInt.create(this::machineModeId, this::setClientMachineMode));
-        container.track(SyncableInt.create(() -> outputModeSupplier.get().ordinal(), mode -> outputModeSetter.accept(AeOutputMode.byId(mode))));
+        container.track(SyncableInt.create(() -> outputModeSupplier.get().id(), mode -> outputModeSetter.accept(AeOutputMode.byId(mode))));
         container.track(SyncableBoolean.create(this::isVisibleInPatternAccessTerminal, this::setVisibleInPatternAccessTerminal));
         container.track(SyncableInt.create(() -> getPassiveCraftingSettings().intervalTicks(), value -> getPassiveCraftingSettings().set(value, getPassiveCraftingSettings().multiplier())));
         container.track(SyncableLong.create(() -> getPassiveCraftingSettings().multiplier(), value -> getPassiveCraftingSettings().set(getPassiveCraftingSettings().intervalTicks(), value)));
@@ -62,9 +53,7 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
 
     @Override
     protected AeOutputMode effectiveOutputMode() {
-        boolean infuser = this.ownerTile instanceof TileEntityMetallurgicInfuser
-                || this.ownerTile instanceof TileEntityFactory<?> factory && factory.getFactoryType() == FactoryType.INFUSING;
-        return infuser ? MeInfusionModePolicy.effectiveOutputMode(this.owner.getAeOutputMode()) : this.owner.getAeOutputMode();
+        return this.owner.getAeOutputMode();
     }
 
     @Override
@@ -73,65 +62,13 @@ public final class MeRecipeMachineAeSupport<TILE extends TileEntityMekanism & Me
     }
 
     public void saveAeState(CompoundTag tag, HolderLookup.Provider registries, AeOutputMode aeOutputMode) {
-        tag.putInt("AeOutputMode", aeOutputMode.ordinal());
+        tag.putInt("AeOutputMode", aeOutputMode.id());
         saveCommon(tag, registries);
     }
 
     public AeOutputMode loadAeState(CompoundTag tag, HolderLookup.Provider registries) {
-        AeOutputMode aeOutputMode = AeOutputMode.byId(tag.getInt("AeOutputMode"));
+        AeOutputMode aeOutputMode = AeOutputMode.byId(tag.getIntOr("AeOutputMode", 0));
         loadCommon(tag, registries);
         return aeOutputMode;
-    }
-
-    public static final class AeBackedEnergyContainer<TILE extends TileEntityMekanism>
-            extends MeNetworkEnergyHelper.NetworkBackedEnergyContainer<TILE> {
-        private final MeAeMachine aeMachine;
-
-        public AeBackedEnergyContainer(TILE owner, MeRecipeMachineAeSupport<?> support, IContentsListener listener) {
-            super(owner, listener, () -> ((MeAeMachine) owner).getGrid(), () -> recipeActionSource((MeAeMachine) owner));
-            this.aeMachine = (MeAeMachine) owner;
-        }
-
-        private IActionSource actionSource() {
-            return recipeActionSource(this.aeMachine);
-        }
-    }
-
-    public static <RECIPE extends MekanismRecipe<?>> CachedRecipe<RECIPE> withAeRecipeEnergy(
-            MachineEnergyContainer<?> energyContainer, CachedRecipe<RECIPE> cachedRecipe) {
-        return energyContainer instanceof AeBackedEnergyContainer<?> aeBackedEnergyContainer
-                ? withAeRecipeEnergy(aeBackedEnergyContainer.aeMachine, aeBackedEnergyContainer.actionSource(), energyContainer, cachedRecipe)
-                : cachedRecipe;
-    }
-
-    public <RECIPE extends MekanismRecipe<?>> CachedRecipe<RECIPE> wrapRecipeEnergy(
-            MachineEnergyContainer<?> energyContainer, CachedRecipe<RECIPE> cachedRecipe) {
-        return withAeRecipeEnergy(this.owner, this.actionSource, energyContainer, cachedRecipe);
-    }
-
-    public static <RECIPE extends MekanismRecipe<?>> CachedRecipe<RECIPE> withAeRecipeEnergy(
-            MeAeMachine aeMachine, IActionSource actionSource, MachineEnergyContainer<?> energyContainer, CachedRecipe<RECIPE> cachedRecipe) {
-        // Bind once even before installation. CachedRecipe survives upgrade changes;
-        // deciding at construction time leaves it using the old power source until reload.
-        return cachedRecipe.setEnergyRequirements(energyContainer::getEnergyPerTick,
-                MeNetworkEnergyHelper.recipeEnergyView(energyContainer, () -> recipeGrid(aeMachine), actionSource,
-                        () -> {
-                            var level = aeMachine.getAeOwnerTile().getLevel();
-                            return level == null ? 0L : level.getGameTime();
-                        }));
-    }
-
-    private static appeng.api.networking.IGrid recipeGrid(MeAeMachine machine) {
-        if (MeAeMachine.modeOf(machine).isInterfaceOnly()
-                || machine instanceof com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine upgradeable
-                && upgradeable.isMeUpgradeTarget() && !upgradeable.isMeUpgradeActive()) {
-            return null;
-        }
-        return machine.getGrid();
-    }
-
-    private static IActionSource recipeActionSource(MeAeMachine aeMachine) {
-        AbstractMeAeSupport<?> support = aeMachine.getRecipeAeSupport();
-        return support.actionSource;
     }
 }

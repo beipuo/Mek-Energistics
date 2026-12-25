@@ -2,10 +2,9 @@ package com.beipuo.mekenergistics.mixin;
 
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
-import com.beipuo.mekenergistics.blockentity.support.io.MeInfusionModePolicy;
+import com.beipuo.mekenergistics.blockentity.support.io.MeInputPort;
 import com.beipuo.mekenergistics.blockentity.support.io.MeMachineIoAdapter;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
-import com.beipuo.mekenergistics.upgrade.EvolvedAlloyingFactoryUpgradeAccess;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeMachineProfile;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeRecipeMachineAdapter;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeRecipeMachineRuntime;
@@ -14,11 +13,12 @@ import java.util.ArrayList;
 import java.util.List;
 import mekanism.api.IContentsListener;
 import mekanism.api.inventory.IInventorySlot;
-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+import mekanism.common.capabilities.holder.container.IContainerHolder;
 import mekanism.common.content.blocktype.FactoryType;
 import mekanism.common.recipe.lookup.monitor.FactoryRecipeCacheLookupMonitor;
 import mekanism.common.tile.factory.TileEntityFactory;
 import mekanism.common.tile.factory.TileEntityItemStackChemicalToItemStackFactory;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -29,9 +29,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(value = TileEntityFactory.class, remap = false)
 public abstract class TileEntityFactoryMeUpgradeMixin implements MeUpgradeRecipeMachineAdapter,
         MekanismFactoryUpgradeProfiles.FactoryIoAccess {
-    @Shadow protected List<IInventorySlot> inputSlots;
-    @Shadow protected List<IInventorySlot> outputSlots;
-    @Shadow protected FactoryRecipeCacheLookupMonitor<?>[] recipeCacheLookupMonitors;
+    @Shadow @Final protected List<IInventorySlot> inputSlots;
+    @Shadow @Final protected List<IInventorySlot> outputSlots;
+    @Shadow @Final protected FactoryRecipeCacheLookupMonitor<?>[] recipeCacheLookupMonitors;
     @Shadow protected abstract IInventorySlot getExtraSlot();
 
     @Unique private MeUpgradeRecipeMachineRuntime mekenergistics$factoryRuntime;
@@ -45,7 +45,7 @@ public abstract class TileEntityFactoryMeUpgradeMixin implements MeUpgradeRecipe
     public MeUpgradeRecipeMachineRuntime getOrCreateMeUpgradeRuntime() {
         if (this.mekenergistics$factoryRuntime == null) {
             this.mekenergistics$factoryRuntime = new MeUpgradeRecipeMachineRuntime(
-                    mekenergistics$factory(), AeOutputMode.BOTH);
+                    mekenergistics$factory(), AeOutputMode.ITEMS);
         }
         return this.mekenergistics$factoryRuntime;
     }
@@ -95,41 +95,23 @@ public abstract class TileEntityFactoryMeUpgradeMixin implements MeUpgradeRecipe
 
     @Override
     public MeInputLayout mekenergistics$getFactoryInputLayout() {
-        if ((Object) this instanceof EvolvedAlloyingFactoryUpgradeAccess alloying) {
-            return MeInputLayout.lanes(List.of(
-                    List.of(MeMachineIoAdapter.autoSortedFactoryItemInput(this.inputSlots)),
-                    List.of(MeMachineIoAdapter.itemInput(getExtraSlot())),
-                    List.of(MeMachineIoAdapter.itemInput(alloying.mekenergistics$getSecondExtraSlot()))));
-        }
-        List<com.beipuo.mekenergistics.blockentity.support.io.MeInputPort> inputs = new ArrayList<>();
+        List<MeInputPort> inputs = new ArrayList<>();
         TileEntityFactory<?> tile = mekenergistics$factory();
         FactoryType type = tile.getFactoryType();
-        if (type == FactoryType.INFUSING && MeInfusionModePolicy.isConversionMode(getAeOutputMode())) {
-            inputs.add(MeMachineIoAdapter.manualItemInput(getExtraSlot()));
-        } else {
-            inputs.add(MeMachineIoAdapter.autoSortedFactoryItemInput(this.inputSlots));
-            if (tile instanceof TileEntityItemStackChemicalToItemStackFactory chemicalFactory) {
-                inputs.add(MeMachineIoAdapter.chemicalInput(chemicalFactory.getChemicalTank()));
-                inputs.add(type == FactoryType.INFUSING
-                        ? MeMachineIoAdapter.manualItemInput(getExtraSlot())
-                        : MeMachineIoAdapter.itemInput(getExtraSlot()));
-            } else if (type == FactoryType.COMBINING) {
-                inputs.add(MeMachineIoAdapter.itemInput(getExtraSlot()));
-            }
+        inputs.add(MeMachineIoAdapter.autoSortedFactoryItemInput(this.inputSlots));
+        if (tile instanceof TileEntityItemStackChemicalToItemStackFactory<?, ?>) {
+            inputs.add(type == FactoryType.INFUSING
+                    ? MeMachineIoAdapter.manualItemInput(getExtraSlot())
+                    : MeMachineIoAdapter.itemInput(getExtraSlot()));
+        } else if (type == FactoryType.COMBINING) {
+            inputs.add(MeMachineIoAdapter.itemInput(getExtraSlot()));
         }
         return MeInputLayout.unordered(inputs);
     }
 
     @Override
     public List<? extends MeOutputPort> mekenergistics$getFactoryOutputPorts() {
-        List<MeOutputPort> outputs = new ArrayList<>();
-        this.outputSlots.stream().map(MeMachineIoAdapter::itemOutput).forEach(outputs::add);
-        TileEntityFactory<?> tile = mekenergistics$factory();
-        if (tile.getFactoryType() == FactoryType.INFUSING
-                && tile instanceof TileEntityItemStackChemicalToItemStackFactory chemicalFactory) {
-            outputs.add(MeMachineIoAdapter.chemicalOutput(chemicalFactory.getChemicalTank()));
-        }
-        return List.copyOf(outputs);
+        return this.outputSlots.stream().map(MeMachineIoAdapter::itemOutput).toList();
     }
 
     @Override
@@ -144,7 +126,7 @@ public abstract class TileEntityFactoryMeUpgradeMixin implements MeUpgradeRecipe
 
     @Inject(method = "getInitialInventory", at = @At("RETURN"), cancellable = true)
     private void mekenergistics$addFactoryPatternSlots(IContentsListener listener,
-            CallbackInfoReturnable<IInventorySlotHolder> cir) {
+            CallbackInfoReturnable<IContainerHolder<IInventorySlot>> cir) {
         cir.setReturnValue(addMePatternSlots(cir.getReturnValue(), this::mekenergistics$unpauseFactoryRecipes));
     }
 

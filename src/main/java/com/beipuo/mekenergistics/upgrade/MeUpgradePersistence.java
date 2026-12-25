@@ -4,7 +4,6 @@ import com.mojang.serialization.Codec;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 
@@ -23,6 +22,7 @@ import net.minecraft.network.codec.StreamCodec;
  * </pre>
  */
 public final class MeUpgradePersistence {
+    public static final String STATE_KEY = "mekenergistics:me_state";
     public static final String TAG_ME_UPGRADES = "mekenergistics:me_upgrades";
     public static final int SCHEMA = 1;
     private static final String TAG_SCHEMA = "schema";
@@ -64,21 +64,21 @@ public final class MeUpgradePersistence {
     /** Reads the canonical tag. Unknown names are preserved; negatives become zero; over-limit
      * counts are clamped. Returns {@link MeUpgradeData#EMPTY} when no canonical tag exists. */
     public static MeUpgradeData load(CompoundTag tag) {
-        if (tag == null || !tag.contains(TAG_ME_UPGRADES, Tag.TAG_COMPOUND)) {
+        if (tag == null || tag.getCompound(TAG_ME_UPGRADES).isEmpty()) {
             return MeUpgradeData.EMPTY;
         }
-        CompoundTag root = tag.getCompound(TAG_ME_UPGRADES);
+        CompoundTag root = tag.getCompoundOrEmpty(TAG_ME_UPGRADES);
         Map<String, Integer> flat = new LinkedHashMap<>();
-        for (String key : root.getAllKeys()) {
+        for (String key : root.keySet()) {
             if (key.equals(TAG_SCHEMA) || key.equals(TAG_PRESERVED)) {
                 continue;
             }
-            flat.put(key, root.getInt(key));
+            flat.put(key, root.getIntOr(key, 0));
         }
-        if (root.contains(TAG_PRESERVED, Tag.TAG_COMPOUND)) {
-            CompoundTag preserved = root.getCompound(TAG_PRESERVED);
-            for (String key : preserved.getAllKeys()) {
-                flat.put(key, preserved.getInt(key));
+        if (root.getCompound(TAG_PRESERVED).isPresent()) {
+            CompoundTag preserved = root.getCompoundOrEmpty(TAG_PRESERVED);
+            for (String key : preserved.keySet()) {
+                flat.put(key, preserved.getIntOr(key, 0));
             }
         }
         return MeUpgradeData.fromFlatMap(flat);

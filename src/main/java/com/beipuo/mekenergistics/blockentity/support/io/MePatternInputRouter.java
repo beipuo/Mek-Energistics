@@ -1,18 +1,15 @@
 package com.beipuo.mekenergistics.blockentity.support.io;
 
+import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
-import appeng.api.stacks.AEFluidKey;
-import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.KeyCounter;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.LongPredicate;
-import mekanism.api.Action;
-import me.ramidzkh.mekae2.ae2.MekanismKey;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 public final class MePatternInputRouter {
     /** A malformed port must never be able to monopolize the server thread. */
@@ -143,10 +140,10 @@ public final class MePatternInputRouter {
         if (requests.size() == 1) {
             Map.Entry<AEKey, Long> request = requests.entrySet().iterator().next();
             long capacity = 0;
-            long probeAmount = request.getKey() instanceof MekanismKey ? Long.MAX_VALUE : Integer.MAX_VALUE;
+            long probeAmount = Integer.MAX_VALUE;
             for (MeInputPort port : ports) {
                 if (port.supports(request.getKey())) {
-                    long accepted = Math.max(0, port.insert(request.getKey(), probeAmount, Action.SIMULATE));
+                    long accepted = Math.max(0, port.insert(request.getKey(), probeAmount, Actionable.SIMULATE));
                     capacity = accepted > Long.MAX_VALUE - capacity ? Long.MAX_VALUE : capacity + accepted;
                 }
             }
@@ -421,14 +418,13 @@ public final class MePatternInputRouter {
 
     private static long simulateAdditionalCapacity(MeInputPort port, AEKey key,
             long requested, long alreadyReserved) {
-        long numericLimit = key instanceof AEItemKey || key instanceof AEFluidKey
-                ? Integer.MAX_VALUE : Long.MAX_VALUE;
+        long numericLimit = Integer.MAX_VALUE;
         if (requested <= 0 || alreadyReserved < 0 || alreadyReserved >= numericLimit) {
             return 0;
         }
         long offered = requested > numericLimit - alreadyReserved
                 ? numericLimit : requested + alreadyReserved;
-        long acceptedIncludingReservations = port.insert(key, offered, Action.SIMULATE);
+        long acceptedIncludingReservations = port.insert(key, offered, Actionable.SIMULATE);
         return Math.max(0L, acceptedIncludingReservations - alreadyReserved);
     }
 
@@ -514,41 +510,22 @@ public final class MePatternInputRouter {
         }
     }
 
-    /**
-     * Executes a fully simulated plan, rolling every touched port back if any real insert falls
-     * short. Snapshots are taken lazily, right before the first real insert into each port:
-     * planning only simulates, so that is the same state an up-front snapshot would capture, but
-     * ports the plan never touches are never copied. Ports may wrap overlapping slots (a grouped port and one of its members),
-     * so rollback restores in reverse order and the earliest, untouched snapshot is applied last.
-     */
+    /** Every slot and tank shares the same transaction, including overlapping factory inputs. */
     private static boolean executePlan(List<Insertion> plan) {
-        Set<MeInputPort> snapshotted = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-        List<MeInputPort> touchedPorts = new ArrayList<>();
-        List<Object> touchedSnapshots = new ArrayList<>();
-        int completed = 0;
-        try {
-            for (Insertion insertion : plan) {
-                MeInputPort port = insertion.port();
-                if (snapshotted.add(port)) {
-                    Object snapshot = port.snapshot();
-                    touchedPorts.add(port);
-                    touchedSnapshots.add(snapshot);
+        try (var transaction = Transaction.openRoot()) {
+            try {
+                for (Insertion insertion : plan) {
+                    if (insertion.port().insert(insertion.key(), insertion.amount(), transaction) != insertion.amount()) {
+                        return false;
+                    }
                 }
-                if (port.insert(insertion.key(), insertion.amount(), Action.EXECUTE) != insertion.amount()) {
-                    break;
-                }
-                completed++;
+            } catch (RuntimeException exception) {
+                com.beipuo.mekenergistics.MekEnergistics.LOGGER.debug("Native pattern insertion failed; rolling back", exception);
+                return false;
             }
-        } catch (RuntimeException exception) {
-            com.beipuo.mekenergistics.MekEnergistics.LOGGER.debug("Native pattern insertion failed; rolling back", exception);
-        }
-        if (completed == plan.size()) {
+            transaction.commit();
             return true;
         }
-        for (int i = touchedPorts.size() - 1; i >= 0; i--) {
-            touchedPorts.get(i).restore(touchedSnapshots.get(i));
-        }
-        return false;
     }
 
     private record Insertion(MeInputPort port, AEKey key, long amount) {

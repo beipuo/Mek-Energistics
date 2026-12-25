@@ -2,7 +2,7 @@ package com.beipuo.mekenergistics.client;
 
 import com.beipuo.mekenergistics.MekEnergistics;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
@@ -22,7 +22,7 @@ public final class MeBuiltinPacks {
 
     private static void onAddPackFinders(AddPackFindersEvent event) {
         event.addPackFinders(
-                ResourceLocation.fromNamespaceAndPath(MekEnergistics.MODID, PACK_PATH),
+                Identifier.fromNamespaceAndPath(MekEnergistics.MODID, PACK_PATH),
                 PackType.CLIENT_RESOURCES,
                 Component.translatable(TITLE_KEY),
                 PackSource.DEFAULT,

@@ -1,26 +1,22 @@
 package com.beipuo.mekenergistics.upgrade;
 
+import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.api.upgrade.MePatternAutomation;
-import com.beipuo.mekenergistics.compat.OptionalCompatClasses;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineCatalog;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
-import mekanism.api.Upgrade;
+import mekanism.api.MekanismRegistries;
+import mekanism.api.upgrade.Upgrade;
 import mekanism.common.block.attribute.AttributeUpgradeSupport;
 import mekanism.common.block.interfaces.ITypeBlock;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 
 /** Adds the ME cards to native I/O machines and existing compatibility hosts. */
 public final class MeUpgradeSupportRegistrar {
-    private static final String MEKANISM_MAGIC_MOD_ID = "mekanism_magic";
-    /** Dimensional miner publishes the automation API but rejects pattern automation. */
-    private static final String MEKANISM_MAGIC_NO_PATTERN_BLOCK = "dimension_miner";
-
     private MeUpgradeSupportRegistrar() {
     }
 
@@ -28,59 +24,20 @@ public final class MeUpgradeSupportRegistrar {
         event.enqueueWork(MeUpgradeSupportRegistrar::registerSupportedBlocks);
     }
 
-    /**
-     * External blocks that accept ME pattern cards: SPI-registered hosts plus discovered Magic
-     * machines. Shared with AE capability registration so cables can discover the same hosts
-     * NeoForge AE2 finds only through {@code AECapabilities.IN_WORLD_GRID_NODE_HOST}.
-     */
-    public static List<Block> externalPatternUpgradeBlocks() {
-        LinkedHashSet<Block> blocks = new LinkedHashSet<>();
-        blocks.addAll(MePatternAutomation.resolveRegisteredBlocks());
-        blocks.addAll(magicPatternUpgradeBlocks());
-        return List.copyOf(blocks);
-    }
-
-    public static List<Block> nativeUpgradeBlocks() {
-        List<Block> blocks = new ArrayList<>();
-        for (Block block : BuiltInRegistries.BLOCK) {
-            if (NativeMachineIoProfiles.supportsBlock(block)) {
-                blocks.add(block);
-            }
-        }
-        return List.copyOf(blocks);
-    }
-
-    /**
-     * Magic blocks that accept ME pattern cards. Dimensional miner is excluded because it reports
-     * {@code supportsPatternAutomation = false}.
-     */
-    public static List<Block> magicPatternUpgradeBlocks() {
-        if (!OptionalCompatClasses.hasMekanismMagic()) {
-            return List.of();
-        }
-        List<Block> blocks = new ArrayList<>();
-        for (Block block : BuiltInRegistries.BLOCK) {
-            ResourceLocation id = BuiltInRegistries.BLOCK.getKey(block);
-            if (MEKANISM_MAGIC_MOD_ID.equals(id.getNamespace())
-                    && !MEKANISM_MAGIC_NO_PATTERN_BLOCK.equals(id.getPath())
-                    && block instanceof ITypeBlock) {
-                blocks.add(block);
-            }
-        }
-        return List.copyOf(blocks);
-    }
-
-    static void registerSupportedBlocks() {
-        List<Block> targets = new ArrayList<>();
+    /** Use the same set for Mekanism upgrade support and AE2 cable discovery. */
+    public static List<Block> upgradeBlocks() {
+        var targets = new LinkedHashSet<>(MePatternAutomation.resolveRegisteredBlocks());
         CompatMachineCatalog.available().forEach(spec -> {
-            Block source = BuiltInRegistries.BLOCK.get(spec.sourceBlockId());
-            if (BuiltInRegistries.BLOCK.getKey(source).equals(spec.sourceBlockId())) {
+            Block source = BuiltInRegistries.BLOCK.getValue(spec.sourceBlockId());
+            if (source != null && spec.sourceBlockId().equals(BuiltInRegistries.BLOCK.getKey(source))) {
                 targets.add(source);
             }
         });
-        targets.addAll(externalPatternUpgradeBlocks());
-        targets.addAll(nativeUpgradeBlocks());
-        targets.forEach(MeUpgradeSupportRegistrar::addMeUpgrades);
+        return List.copyOf(targets);
+    }
+
+    static void registerSupportedBlocks() {
+        upgradeBlocks().forEach(MeUpgradeSupportRegistrar::addMeUpgrades);
     }
 
     private static void addMeUpgrades(Block block) {
@@ -88,13 +45,17 @@ public final class MeUpgradeSupportRegistrar {
             return;
         }
         AttributeUpgradeSupport current = typeBlock.getType().get(AttributeUpgradeSupport.class);
-        Set<Upgrade> supported = new LinkedHashSet<>();
+        // Wrap the machine's original tag, without granting ME upgrades to every block
+        // that happens to share it. Never replace unknown third-party support tags.
+        Identifier tag = Identifier.fromNamespaceAndPath(MekEnergistics.MODID, "me");
         if (current != null) {
-            supported.addAll(current.supportedUpgrades());
+            Identifier original = current.supportedUpgrades().location();
+            if (!original.getNamespace().equals("mekanism") || !original.getPath().startsWith("upgrade_support/")) {
+                return;
+            }
+            tag = Identifier.fromNamespaceAndPath(MekEnergistics.MODID, original.getPath());
         }
-        supported.add(MeMekanismUpgrades.patternProvider());
-        supported.add(MeMekanismUpgrades.passiveCrafting());
-        supported.add(MeMekanismUpgrades.outputInterface());
-        typeBlock.getType().add(AttributeUpgradeSupport.create(supported.toArray(Upgrade[]::new)));
+        TagKey<Upgrade> supported = TagKey.create(MekanismRegistries.Keys.UPGRADES, tag);
+        typeBlock.getType().add(new AttributeUpgradeSupport(supported));
     }
 }

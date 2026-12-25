@@ -3,27 +3,24 @@ package com.beipuo.mekenergistics.blockentity.support.io;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
-import me.ramidzkh.mekae2.ae2.MekanismKey;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import mekanism.api.Action;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import mekanism.api.AutomationType;
-import mekanism.api.chemical.ChemicalStack;
-import mekanism.api.chemical.IChemicalTank;
-import mekanism.api.fluid.IExtendedFluidTank;
+import mekanism.api.fluid.IFluidTank;
 import mekanism.api.inventory.IInventorySlot;
-import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.fluids.FluidStack;
+import mekanism.api.resource.IResourceContainer;
+import net.neoforged.neoforge.transfer.resource.Resource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.Nullable;
 
 public final class MeMachineIoAdapter {
     private static final MeInputPort UNAVAILABLE_INPUT = new MeInputPort() {
         @Override public boolean supports(AEKey key) { return false; }
-        @Override public long insert(AEKey key, long amount, Action action) { return 0; }
+        @Override public long insert(AEKey key, long amount, TransactionContext transaction) { return 0; }
         @Override public long contentStamp() { return EMPTY_STAMP; }
-        @Override public Object snapshot() { return null; }
-        @Override public void restore(Object snapshot) { }
     };
 
     private MeMachineIoAdapter() {
@@ -42,77 +39,61 @@ public final class MeMachineIoAdapter {
         return itemInput(slot, AutomationType.MANUAL);
     }
 
-    private static MeInputPort itemInput(@Nullable IInventorySlot slot, AutomationType automationType) {
-        if (slot == null) {
-            return UNAVAILABLE_INPUT;
-        }
+    private static MeInputPort itemInput(@Nullable IInventorySlot slot, AutomationType automation) {
+        return input(slot, automation, AEItemKey.class, AEItemKey::toResource, AEItemKey::of);
+    }
+
+    public static MeInputPort fluidInput(@Nullable IFluidTank tank) {
+        return input(tank, AutomationType.INTERNAL, AEFluidKey.class, AEFluidKey::toResource, AEFluidKey::of);
+    }
+
+    public static MeInputPort nativeFluidInput(IFluidTank tank) {
+        return input(tank, AutomationType.EXTERNAL, AEFluidKey.class, AEFluidKey::toResource, AEFluidKey::of);
+    }
+
+    private static <R extends Resource, K extends AEKey> MeInputPort input(@Nullable IResourceContainer<R> container,
+            AutomationType automation, Class<K> type, Function<K, R> resourceOf, Function<R, K> keyOf) {
+        if (container == null) return UNAVAILABLE_INPUT;
         return new MeInputPort() {
             @Override
             public boolean supports(AEKey key) {
-                return key instanceof AEItemKey;
+                return type.isInstance(key);
             }
 
             @Override
             public boolean allows(AEKey key) {
-                return key instanceof AEItemKey itemKey && slot.isItemValid(itemKey.toStack(1));
+                return supports(key) && container.isValid(resourceOf.apply(type.cast(key)));
             }
 
             @Override
             public long held(AEKey key) {
-                return key instanceof AEItemKey itemKey && itemKey.matches(slot.getStack()) ? slot.getCount() : 0;
+                return supports(key) && container.resource().equals(resourceOf.apply(type.cast(key)))
+                        ? container.amountAsLong() : 0;
             }
 
             @Override
-            public boolean fills(Object container) {
-                return container == slot;
+            public boolean fills(Object target) {
+                return target == container;
             }
 
             @Override
-            public long insert(AEKey key, long amount, Action action) {
-                if (!(key instanceof AEItemKey itemKey) || amount <= 0 || amount > Integer.MAX_VALUE) {
-                    return 0;
-                }
-                // Capability-backed extra slots can report a different limit when
-                // queried with an oversized temporary stack. Probe with one item,
-                // then cap the actual offer to the slot's declared remaining space.
-                ItemStack probe = itemKey.toStack(1);
-                int offeredAmount = boundedItemOffer(amount, slot.getCount(), slot.getLimit(probe));
-                if (offeredAmount <= 0) {
-                    return 0;
-                }
-                ItemStack offered = probe.copyWithCount(offeredAmount);
-                ItemStack remainder = slot.insertItem(offered, action, automationType);
-                return Math.max(0, Math.min(offeredAmount, offered.getCount() - remainder.getCount()));
+            public long insert(AEKey key, long amount, TransactionContext transaction) {
+                if (!supports(key) || amount <= 0) return 0;
+                R resource = resourceOf.apply(type.cast(key));
+                int offered = (int) Math.min(amount, container.getNeededAsInt(resource));
+                return offered <= 0 ? 0 : container.insert(resource, offered, transaction, automation);
             }
 
             @Override
             public long contentStamp() {
-                return MeInputPort.stampOf(slot.getStack().getItem(), slot.getCount());
+                return MeInputPort.stampOf(container.resource(), container.amountAsLong());
             }
 
             @Override
             public boolean holdsOnly(Set<AEKey> keys) {
-                return slot.isEmpty() || keys.contains(AEItemKey.of(slot.getStack()));
-            }
-
-            @Override
-            public Object snapshot() {
-                return slot.getStack().copy();
-            }
-
-            @Override
-            public void restore(Object snapshot) {
-                slot.setStack(((ItemStack) snapshot).copy());
+                return container.isEmpty() || keys.contains(keyOf.apply(container.resource()));
             }
         };
-    }
-
-    static int boundedItemOffer(long requested, int currentCount, int slotLimit) {
-        if (requested <= 0 || currentCount < 0 || slotLimit <= currentCount) {
-            return 0;
-        }
-        long remaining = (long) slotLimit - currentCount;
-        return (int) Math.min(Math.min(requested, remaining), Integer.MAX_VALUE);
     }
 
     /**
@@ -149,7 +130,7 @@ public final class MeMachineIoAdapter {
             }
 
             @Override
-            public long insert(AEKey key, long amount, Action action) {
+            public long insert(AEKey key, long amount, TransactionContext transaction) {
                 if (key == null || amount <= 0 || inputPorts.isEmpty()) {
                     return 0;
                 }
@@ -159,7 +140,7 @@ public final class MeMachineIoAdapter {
                     if (offeredAmount <= 0) {
                         break;
                     }
-                    inserted += inputPort.insert(key, offeredAmount, action);
+                    inserted += inputPort.insert(key, offeredAmount, transaction);
                 }
                 return inserted;
             }
@@ -173,272 +154,66 @@ public final class MeMachineIoAdapter {
             public boolean holdsOnly(Set<AEKey> keys) {
                 return inputPorts.stream().allMatch(port -> port.holdsOnly(keys));
             }
-
-            @Override
-            public Object snapshot() {
-                List<Object> snapshot = new ArrayList<>(inputPorts.size());
-                for (MeInputPort inputPort : inputPorts) {
-                    snapshot.add(inputPort.snapshot());
-                }
-                return snapshot;
-            }
-
-            @Override
-            @SuppressWarnings("unchecked")
-            public void restore(Object snapshot) {
-                List<Object> states = (List<Object>) snapshot;
-                for (int i = 0; i < inputPorts.size(); i++) {
-                    inputPorts.get(i).restore(states.get(i));
-                }
-            }
-        };
-    }
-
-    public static MeInputPort chemicalInput(@Nullable IChemicalTank tank) {
-        return chemicalInput(tank, AutomationType.INTERNAL);
-    }
-
-    public static MeInputPort nativeChemicalInput(IChemicalTank tank) {
-        return chemicalInput(tank, AutomationType.EXTERNAL);
-    }
-
-    private static MeInputPort chemicalInput(@Nullable IChemicalTank tank, AutomationType automation) {
-        if (tank == null) {
-            return UNAVAILABLE_INPUT;
-        }
-        return new MeInputPort() {
-            @Override
-            public boolean supports(AEKey key) {
-                return key instanceof MekanismKey;
-            }
-
-            @Override
-            public boolean allows(AEKey key) {
-                return key instanceof MekanismKey chemicalKey && tank.isValid(chemicalKey.getStack());
-            }
-
-            @Override
-            public long held(AEKey key) {
-                return !tank.isEmpty() && MekanismKey.of(tank.getStack()).equals(key) ? tank.getStored() : 0;
-            }
-
-            @Override
-            public boolean fills(Object container) {
-                return container == tank;
-            }
-
-            @Override
-            public long insert(AEKey key, long amount, Action action) {
-                if (!(key instanceof MekanismKey chemicalKey) || amount <= 0) {
-                    return 0;
-                }
-                ChemicalStack offered = chemicalKey.getStack().copyWithAmount(amount);
-                ChemicalStack remainder = tank.insert(offered, action, automation);
-                return offered.getAmount() - remainder.getAmount();
-            }
-
-            @Override
-            public long contentStamp() {
-                return MeInputPort.stampOf(tank.getStack().getChemical(), tank.getStored());
-            }
-
-            @Override
-            public boolean holdsOnly(Set<AEKey> keys) {
-                return tank.isEmpty() || keys.contains(MekanismKey.of(tank.getStack()));
-            }
-
-            @Override
-            public Object snapshot() {
-                return tank.getStack().copy();
-            }
-
-            @Override
-            public void restore(Object snapshot) {
-                tank.setStack(((ChemicalStack) snapshot).copy());
-            }
-        };
-    }
-
-    public static MeInputPort fluidInput(@Nullable IExtendedFluidTank tank) {
-        return fluidInput(tank, AutomationType.INTERNAL);
-    }
-
-    public static MeInputPort nativeFluidInput(IExtendedFluidTank tank) {
-        return fluidInput(tank, AutomationType.EXTERNAL);
-    }
-
-    private static MeInputPort fluidInput(@Nullable IExtendedFluidTank tank, AutomationType automation) {
-        if (tank == null) {
-            return UNAVAILABLE_INPUT;
-        }
-        return new MeInputPort() {
-            @Override
-            public boolean supports(AEKey key) {
-                return key instanceof AEFluidKey;
-            }
-
-            @Override
-            public boolean allows(AEKey key) {
-                return key instanceof AEFluidKey fluidKey && tank.isFluidValid(fluidKey.toStack(1));
-            }
-
-            @Override
-            public long held(AEKey key) {
-                return !tank.isEmpty() && AEFluidKey.of(tank.getFluid()).equals(key) ? tank.getFluidAmount() : 0;
-            }
-
-            @Override
-            public boolean fills(Object container) {
-                return container == tank;
-            }
-
-            @Override
-            public long insert(AEKey key, long amount, Action action) {
-                if (!(key instanceof AEFluidKey fluidKey) || amount <= 0 || amount > Integer.MAX_VALUE) {
-                    return 0;
-                }
-                FluidStack offered = fluidKey.toStack((int) amount);
-                FluidStack remainder = tank.insert(offered, action, automation);
-                return offered.getAmount() - remainder.getAmount();
-            }
-
-            @Override
-            public long contentStamp() {
-                return MeInputPort.stampOf(tank.getFluid().getFluid(), tank.getFluidAmount());
-            }
-
-            @Override
-            public boolean holdsOnly(Set<AEKey> keys) {
-                return tank.isEmpty() || keys.contains(AEFluidKey.of(tank.getFluid()));
-            }
-
-            @Override
-            public Object snapshot() {
-                return tank.getFluid().copy();
-            }
-
-            @Override
-            public void restore(Object snapshot) {
-                tank.setStack(((FluidStack) snapshot).copy());
-            }
         };
     }
 
     public static MeOutputPort itemOutput(IInventorySlot slot) {
-        return output(slot, new OutputAccess() {
-            @Override public AEKey key() { return slot.getStack().isEmpty() ? null : AEItemKey.of(slot.getStack()); }
-            @Override public long amount() { return slot.getCount(); }
-            @Override public Object snapshot() { return slot.getStack().copy(); }
-            @Override public void restore(Object state) { slot.setStack(((ItemStack) state).copy()); }
-            @Override public void shrink(long amount) {
-                ItemStack stack = slot.getStack().copy();
-                stack.shrink((int) amount);
-                slot.setStack(stack.isEmpty() ? ItemStack.EMPTY : stack);
-            }
-        });
+        return output(slot, AEItemKey::of, false);
     }
 
-    public static MeOutputPort chemicalOutput(IChemicalTank tank) {
-        return output(tank, new OutputAccess() {
-            @Override public AEKey key() { return tank.isEmpty() ? null : MekanismKey.of(tank.getStack()); }
-            @Override public long amount() { return tank.getStored(); }
-            @Override public Object snapshot() { return tank.getStack().copy(); }
-            @Override public void restore(Object state) { tank.setStack(((ChemicalStack) state).copy()); }
-            @Override public void shrink(long amount) { tank.shrinkStack(amount, Action.EXECUTE); }
-        });
-    }
-
-    public static MeOutputPort fluidOutput(IExtendedFluidTank tank) {
-        return output(tank, new OutputAccess() {
-            @Override public AEKey key() { return tank.isEmpty() ? null : AEFluidKey.of(tank.getFluid()); }
-            @Override public long amount() { return tank.getFluidAmount(); }
-            @Override public Object snapshot() { return tank.getFluid().copy(); }
-            @Override public void restore(Object state) { tank.setStack(((FluidStack) state).copy()); }
-            @Override public void shrink(long amount) { tank.shrinkStack((int) amount, Action.EXECUTE); }
-        });
+    public static MeOutputPort fluidOutput(IFluidTank tank) {
+        return output(tank, AEFluidKey::of, false);
     }
 
     public static MeOutputPort nativeItemOutput(IInventorySlot slot) {
-        return nativeOutput(itemOutput(slot), (amount, action) ->
-                (long) slot.extractItem((int) Math.min(Integer.MAX_VALUE, amount), action, AutomationType.EXTERNAL).getCount());
+        return output(slot, AEItemKey::of, true);
     }
 
-    public static MeOutputPort nativeChemicalOutput(IChemicalTank tank) {
-        return nativeOutput(chemicalOutput(tank), (amount, action) ->
-                tank.extract(amount, action, AutomationType.EXTERNAL).getAmount());
+    public static MeOutputPort nativeFluidOutput(IFluidTank tank) {
+        return output(tank, AEFluidKey::of, true);
     }
 
-    public static MeOutputPort nativeFluidOutput(IExtendedFluidTank tank) {
-        return nativeOutput(fluidOutput(tank), (amount, action) ->
-                (long) tank.extract((int) Math.min(Integer.MAX_VALUE, amount), action, AutomationType.EXTERNAL).getAmount());
-    }
-
-    private static MeOutputPort nativeOutput(MeOutputPort delegate,
-            java.util.function.BiFunction<Long, Action, Long> extract) {
-        return new MeOutputPort() {
-            @Override public Object container() { return delegate.container(); }
-            @Override public AEKey key() { return delegate.key(); }
-            @Override public long amount() { return extract(delegate.amount(), Action.SIMULATE); }
-            @Override public long extract(long amount, Action action) { return amount <= 0 ? 0 : extract.apply(amount, action); }
-            @Override public Object snapshot() { return delegate.snapshot(); }
-            @Override public void restore(Object snapshot) { delegate.restore(snapshot); }
-
-            @Override
-            public long transfer(AEKey key, long amount, java.util.function.BiFunction<AEKey, Long, Long> networkInserter) {
-                Object before = delegate.snapshot();
-                long extracted;
-                try {
-                    extracted = extract(amount, Action.EXECUTE);
-                } catch (RuntimeException exception) {
-                    delegate.restore(before);
-                    return 0;
-                }
-                if (extracted <= 0) {
-                    return 0;
-                }
-                if (extracted > amount) {
-                    delegate.restore(before);
-                    return 0;
-                }
-                long inserted;
-                try {
-                    inserted = Math.min(extracted, Math.max(0, networkInserter.apply(key, extracted)));
-                } catch (RuntimeException exception) {
-                    delegate.restore(before);
-                    throw exception;
-                }
-                if (inserted < extracted) {
-                    // Restore rejected output; only the already validated extraction may remain removed.
-                    delegate.restore(before);
-                    delegate.extract(inserted, Action.EXECUTE);
-                }
-                return inserted;
-            }
-        };
-    }
-
-    private static MeOutputPort output(Object container, OutputAccess access) {
+    private static <R extends Resource> MeOutputPort output(IResourceContainer<R> container, Function<R, AEKey> keyOf,
+            boolean external) {
         return new MeOutputPort() {
             @Override public Object container() { return container; }
-            @Override public AEKey key() { return access.key(); }
-            @Override public long amount() { return access.amount(); }
-            @Override public long extract(long amount, Action action) {
-                long extracted = Math.min(Math.max(0, amount), access.amount());
-                if (extracted > 0 && action.execute()) {
-                    access.shrink(extracted);
-                }
-                return extracted;
-            }
-            @Override public Object snapshot() { return access.snapshot(); }
-            @Override public void restore(Object snapshot) { access.restore(snapshot); }
-        };
-    }
+            @Override public AEKey key() { return container.isEmpty() ? null : keyOf.apply(container.resource()); }
 
-    private interface OutputAccess {
-        AEKey key();
-        long amount();
-        Object snapshot();
-        void restore(Object state);
-        void shrink(long amount);
+            @Override
+            public long amount() {
+                if (container.isEmpty() || !external) return container.amountAsLong();
+                try (var transaction = Transaction.openRoot()) {
+                    return container.extract(container.resource(), container.amountAsInt(), transaction, AutomationType.EXTERNAL);
+                }
+            }
+
+            @Override
+            public long transfer(AEKey key, long amount, BiFunction<AEKey, Long, Long> networkInserter) {
+                if (amount <= 0 || !key.equals(key())) return 0;
+                var before = container.asStack();
+                long extracted = Math.min(amount, before.amount());
+                // Reserve outputs first. AE2 can open its own transfer transaction, so the
+                // machine transaction must finish before we call into network storage.
+                if (external) {
+                    try (var transaction = Transaction.openRoot()) {
+                        extracted = container.extract(before.resource(), (int) Math.min(extracted, Integer.MAX_VALUE),
+                                transaction, AutomationType.EXTERNAL);
+                        if (extracted <= 0) return 0;
+                        transaction.commit();
+                    }
+                } else {
+                    container.setContents(before.resource(), before.amount() - extracted, null);
+                }
+                long inserted = 0;
+                try {
+                    inserted = Math.clamp(networkInserter.apply(key, extracted), 0L, extracted);
+                    return inserted;
+                } finally {
+                    if (inserted < extracted) {
+                        container.setContents(before.resource(), before.amount() - inserted, null);
+                    }
+                }
+            }
+        };
     }
 }

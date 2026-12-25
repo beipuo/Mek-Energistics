@@ -19,7 +19,8 @@ import com.beipuo.mekenergistics.blockentity.support.MeOwnerHelper;
 import com.beipuo.mekenergistics.blockentity.slot.PatternSlotInternalInventory;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
 import java.util.List;
-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+import mekanism.api.inventory.IInventorySlot;
+import mekanism.common.capabilities.holder.container.IContainerHolder;
 import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.common.lib.transmitter.TransmissionType;
 import mekanism.common.tile.base.TileEntityMekanism;
@@ -93,7 +94,7 @@ public interface MeAeMachine extends PatternContainer, MePatternIoOwner, appeng.
      * machines and factories must use this same structural hook so menus and AE routing share
      * the exact slot instances.
      */
-    default IInventorySlotHolder withPatternSlots(IInventorySlotHolder original) {
+    default IContainerHolder<IInventorySlot> withPatternSlots(IContainerHolder<IInventorySlot> original) {
         return getRecipeAeSupport().withPatternSlots(original);
     }
 

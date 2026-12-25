@@ -11,7 +11,7 @@ public final class MeUpgradeRuntimeState {
     private IContentsListener recipeCacheListener;
 
     public boolean activeFor(Level level, boolean target, boolean componentActive) {
-        return level != null && level.isClientSide && this.clientSyncReceived
+        return level != null && level.isClientSide() && this.clientSyncReceived
                 ? target && this.clientActive
                 : componentActive;
     }

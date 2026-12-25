@@ -7,14 +7,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Sets the reserve and the pattern order of the passive crafting upgrade. */
 public record SetPassiveReservePacket(BlockPos pos, long reserve, int order) implements CustomPacketPayload {
     public static final Type<SetPassiveReservePacket> TYPE = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(MekEnergistics.MODID, "set_passive_reserve"));
+            Identifier.fromNamespaceAndPath(MekEnergistics.MODID, "set_passive_reserve"));
     public static final StreamCodec<RegistryFriendlyByteBuf, SetPassiveReservePacket> STREAM_CODEC =
             StreamCodec.of((buffer, packet) -> {
                 BlockPos.STREAM_CODEC.encode(buffer, packet.pos);

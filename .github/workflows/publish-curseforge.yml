@@ -38,11 +38,11 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - name: Setup JDK 21
+      - name: Setup JDK 25
         if: github.event_name == 'workflow_dispatch'
         uses: actions/setup-java@v5
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: temurin
 
       - name: Setup Gradle
@@ -67,12 +67,10 @@ jobs:
           gh release download "$TAG" --pattern "mekenergistics-$TAG.jar" --dir build/libs
           sha256sum build/libs/*.jar
 
-      # P2-9: hard gate before publishing - refuse to publish unless build.gradle pins
-      # both optional runtime mods the release matrix depends on.
       - name: Verify required dependency pins in build.gradle
         run: |
-          grep -q 'data-energistics-1565514:9095664' build.gradle || { echo "::error::build.gradle is missing the data-energistics-1565514:9095664 pin"; exit 1; }
-          grep -q 'mekanism-more-machine-1275257:8659501' build.gradle || { echo "::error::build.gradle is missing the mekanism-more-machine-1275257:8659501 pin"; exit 1; }
+          grep -Fq 'applied-energistics-2-223794:10421486' build.gradle
+          grep -Fq 'mekanism-268560:10584303' build.gradle
 
       - name: Publish to CurseForge
         uses: Kira-NT/mc-publish@v3.3
@@ -91,11 +89,10 @@ jobs:
           dependencies: |
             curseforge:223794(required)
             curseforge:268560(required)
-            curseforge:574300(required)
 
           loaders: |
             neoforge
           game-versions: |
-            1.21.1
+            26.4.1
           java: |
-            21
+            25

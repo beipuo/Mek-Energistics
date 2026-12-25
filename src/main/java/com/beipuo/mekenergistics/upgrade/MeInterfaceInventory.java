@@ -4,6 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.util.ConfigInventory;
+import com.beipuo.mekenergistics.blockentity.support.MeStorageTags;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.core.HolderLookup;
@@ -55,10 +56,13 @@ public final class MeInterfaceInventory {
     }
 
     public void save(CompoundTag tag, HolderLookup.Provider registries) {
-        this.inventory.writeToChildTag(tag, TAG_INVENTORY, registries);
+        var output = MeStorageTags.output(registries);
+        this.inventory.writeToChildTag(output, TAG_INVENTORY);
+        tag.remove(TAG_INVENTORY);
+        tag.merge(output.buildResult());
     }
 
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
-        this.inventory.readFromChildTag(tag, TAG_INVENTORY, registries);
+        this.inventory.readFromChildTag(MeStorageTags.input(registries, tag), TAG_INVENTORY);
     }
 }

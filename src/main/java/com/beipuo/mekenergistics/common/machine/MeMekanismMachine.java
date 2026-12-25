@@ -1,6 +1,5 @@
 package com.beipuo.mekenergistics.common.machine;
 
-import com.beipuo.mekenergistics.compat.OptionalCompatClasses;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineCatalog;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineFamily;
 import com.beipuo.mekenergistics.compat.catalog.CompatMachineKind;
@@ -230,7 +229,7 @@ public final class MeMekanismMachine implements Comparable<MeMekanismMachine> {
 
     private static FactoryTypeSpec coreType(FactoryType type) {
         return new FactoryTypeSpec(
-                type.getRegistryNameComponent(),
+                type.getSerializedName(),
                 type.name(),
                 type.getRegistryNameComponentCapitalized(),
                 type,
@@ -372,7 +371,7 @@ public final class MeMekanismMachine implements Comparable<MeMekanismMachine> {
 
     @Nullable
     public FactoryTier factoryTier() {
-        return definition.factoryTier() != null ? definition.factoryTier() : evolvedFactoryTier();
+        return definition.factoryTier();
     }
 
     public boolean isFactory() {
@@ -435,15 +434,8 @@ public final class MeMekanismMachine implements Comparable<MeMekanismMachine> {
         if (tier == null || type == null) {
             return null;
         }
-        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("mekanism",
-                tier.name().toLowerCase(Locale.ROOT) + "_" + type.getRegistryNameComponent() + "_factory");
+        var id = net.minecraft.resources.Identifier.fromNamespaceAndPath("mekanism",
+                tier.name().toLowerCase(Locale.ROOT) + "_" + type.getSerializedName() + "_factory");
         return CompatMachineCatalog.findBySourceBlockId(id).map(spec -> spec.machine()).orElse(null);
     }
-
-    @Nullable
-    private FactoryTier evolvedFactoryTier() {
-        return isEvolvedMekanismFactory()
-                ? OptionalCompatClasses.getEvolvedFactoryTier(definition.tierId()) : null;
-    }
-
 }

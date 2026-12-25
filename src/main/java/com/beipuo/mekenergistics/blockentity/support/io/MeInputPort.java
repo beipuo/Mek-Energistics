@@ -1,8 +1,10 @@
 package com.beipuo.mekenergistics.blockentity.support.io;
 
+import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import java.util.Set;
-import mekanism.api.Action;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.Nullable;
 
 /** A transactional machine input that accepts one or more AE key types. */
@@ -20,7 +22,15 @@ public interface MeInputPort {
     }
 
     /** Returns the amount accepted. */
-    long insert(AEKey key, long amount, Action action);
+    long insert(AEKey key, long amount, TransactionContext transaction);
+
+    default long insert(AEKey key, long amount, Actionable action) {
+        try (var transaction = Transaction.openRoot()) {
+            long accepted = insert(key, amount, transaction);
+            if (accepted > 0 && action == Actionable.MODULATE) transaction.commit();
+            return accepted;
+        }
+    }
 
     /** Stamp of a port that cannot describe its contents cheaply. */
     long UNKNOWN_STAMP = Long.MIN_VALUE;
@@ -68,7 +78,7 @@ public interface MeInputPort {
 
     /** Whether this port holds the given key or could take it. */
     default boolean hasPlaceFor(AEKey key) {
-        return supports(key) && (insert(key, 1, Action.SIMULATE) > 0
+        return supports(key) && (insert(key, 1, Actionable.SIMULATE) > 0
                 || contentStamp() != EMPTY_STAMP && holdsOnly(Set.of(key)));
     }
 
@@ -76,8 +86,4 @@ public interface MeInputPort {
     default boolean fills(Object container) {
         return false;
     }
-
-    Object snapshot();
-
-    void restore(Object snapshot);
 }

@@ -5,7 +5,8 @@ import com.beipuo.mekenergistics.blockentity.support.MePatternSlotInventoryHolde
 import java.util.Map;
 import java.util.WeakHashMap;
 import mekanism.api.IContentsListener;
-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+import mekanism.api.inventory.IInventorySlot;
+import mekanism.common.capabilities.holder.container.IContainerHolder;
 import mekanism.common.tile.base.TileEntityMekanism;
 import org.jetbrains.annotations.Nullable;
 
@@ -41,7 +42,7 @@ public final class MePatternAutomationRuntimes {
     }
 
     private static AeOutputMode defaultMode(TileEntityMekanism tile) {
-        return NativeMachineIoProfiles.supportsTile(tile) ? AeOutputMode.ALL : AeOutputMode.BOTH;
+        return NativeMachineIoProfiles.supportsTile(tile) ? AeOutputMode.ITEMS_FLUIDS : AeOutputMode.ITEMS;
     }
 
     public static @Nullable MeUpgradeRecipeMachineRuntime getExisting(TileEntityMekanism tile) {
@@ -67,10 +68,10 @@ public final class MePatternAutomationRuntimes {
      * Wraps the holder returned by a virtual {@code getInitialInventory} call. Must run at the
      * constructor call site so subclass overrides still receive pattern slots.
      */
-    public static IInventorySlotHolder wrapInventory(Object tile, IInventorySlotHolder original,
+    public static IContainerHolder<IInventorySlot> wrapInventory(Object tile, IContainerHolder<IInventorySlot> original,
             IContentsListener listener) {
         // The instanceof test is free; the target check may allocate a host and call into an addon
-        // (reflectively for Mekanism Magic), and this runs for every TileEntityMekanism.
+        // and this runs for every TileEntityMekanism.
         if (original instanceof MePatternSlotInventoryHolder
                 || !(tile instanceof MeUpgradeRecipeMachineAdapter adapter)
                 || !(tile instanceof TileEntityMekanism mekanismTile)
@@ -80,7 +81,7 @@ public final class MePatternAutomationRuntimes {
         if (!adapter.isMeUpgradeTarget()) {
             return original;
         }
-        IInventorySlotHolder holder = original == null ? side -> java.util.List.of() : original;
+        IContainerHolder<IInventorySlot> holder = original == null ? side -> java.util.List.of() : original;
         var support = adapter.getRecipeAeSupport();
         MeUpgradeRecipeMachineRuntime runtime = adapter.getExistingMeUpgradeRuntime();
         return runtime != null && runtime.support() == support

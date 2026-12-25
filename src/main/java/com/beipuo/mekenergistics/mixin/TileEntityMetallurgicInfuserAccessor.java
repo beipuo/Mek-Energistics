@@ -1,9 +1,8 @@
 package com.beipuo.mekenergistics.mixin;
 
-import mekanism.common.capabilities.energy.MachineEnergyContainer;
 import mekanism.common.inventory.slot.InputInventorySlot;
 import mekanism.common.inventory.slot.OutputInventorySlot;
-import mekanism.common.inventory.slot.chemical.ChemicalInventorySlot;
+import mekanism.common.inventory.slot.ChemicalInventorySlot;
 import mekanism.common.tile.machine.TileEntityMetallurgicInfuser;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
@@ -18,7 +17,4 @@ public interface TileEntityMetallurgicInfuserAccessor {
 
     @Accessor("infusionSlot")
     ChemicalInventorySlot mekenergistics$getInfusionSlot();
-
-    @Accessor("energyContainer")
-    void mekenergistics$setEnergyContainer(MachineEnergyContainer<TileEntityMetallurgicInfuser> energyContainer);
 }

@@ -2,7 +2,7 @@ package com.beipuo.mekenergistics.upgrade;
 
 import java.util.Objects;
 import java.util.function.Supplier;
-import mekanism.common.tile.component.TileComponentUpgrade;
+import mekanism.common.tile.base.TileEntityMekanism;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -18,12 +18,12 @@ public final class MeUpgradeStateOwnerSupport implements MeUpgradeStateOwner {
 
     public MeUpgradeStateOwnerSupport(@NotNull Supplier<Boolean> patternInventoryEmpty,
             @NotNull Supplier<Boolean> interfaceInventoryEmpty, @NotNull Runnable onChange,
-            @NotNull Supplier<TileComponentUpgrade> nativeComponent) {
+            @NotNull TileEntityMekanism tile) {
         this.patternInventoryEmpty = Objects.requireNonNull(patternInventoryEmpty, "patternInventoryEmpty");
         this.interfaceInventoryEmpty = Objects.requireNonNull(interfaceInventoryEmpty, "interfaceInventoryEmpty");
         this.onChange = Objects.requireNonNull(onChange, "onChange");
         this.container = new MeUpgradeContainer(this, () -> {
-        }, nativeComponent);
+        }, tile);
     }
 
     @Override

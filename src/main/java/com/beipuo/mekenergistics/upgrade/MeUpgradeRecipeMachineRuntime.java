@@ -4,19 +4,14 @@ import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.blockentity.support.MeRecipeMachineAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
-import com.beipuo.mekenergistics.blockentity.support.io.MeInfusionModePolicy;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
 import java.util.List;
 import mekanism.api.IContentsListener;
-import mekanism.api.recipes.MekanismRecipe;
-import mekanism.api.recipes.cache.CachedRecipe;
-import mekanism.common.capabilities.energy.MachineEnergyContainer;
-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+import mekanism.api.inventory.IInventorySlot;
+import mekanism.common.capabilities.holder.container.IContainerHolder;
 import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.inventory.container.sync.SyncableBoolean;
 import mekanism.common.tile.base.TileEntityMekanism;
-import mekanism.common.tile.factory.TileEntityFactory;
-import mekanism.common.content.blocktype.FactoryType;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -64,8 +59,7 @@ public final class MeUpgradeRecipeMachineRuntime {
         this.machine = (MeUpgradeableMachine) tile;
         this.support = new MeRecipeMachineAeSupport(tile);
         this.defaultOutputMode = defaultOutputMode;
-        this.upgrades = new MeUpgradeContainer(this.upgradeStateOwner, this::markUpgradeDirty,
-                () -> this.tile.supportsUpgrades() ? this.tile.getComponent() : null);
+        this.upgrades = new MeUpgradeContainer(this.upgradeStateOwner, this::markUpgradeDirty, tile);
     }
 
     public MeRecipeMachineAeSupport<?> support() {
@@ -118,14 +112,9 @@ public final class MeUpgradeRecipeMachineRuntime {
         this.tile.setChanged();
     }
 
-    public IInventorySlotHolder withPatternSlots(IInventorySlotHolder holder, IContentsListener recipeCacheListener) {
+    public IContainerHolder<IInventorySlot> withPatternSlots(IContainerHolder<IInventorySlot> holder, IContentsListener recipeCacheListener) {
         this.state.setRecipeCacheListener(recipeCacheListener);
         return this.support.withPatternSlots(holder);
-    }
-
-    public <RECIPE extends MekanismRecipe<?>> CachedRecipe<RECIPE> wrapEnergy(
-            MachineEnergyContainer<?> energy, CachedRecipe<RECIPE> recipe) {
-        return this.support.wrapRecipeEnergy(energy, recipe);
     }
 
     private long lastProcessTick = Long.MIN_VALUE;
@@ -153,7 +142,7 @@ public final class MeUpgradeRecipeMachineRuntime {
             case NONE -> {
             }
         }
-        return active ? this.support.processPatternIo(effectiveOutputMode(), changed) : changed;
+        return active ? this.support.processPatternIo(outputMode(), changed) : changed;
     }
 
     public void createNodeIfActive(boolean active) {
@@ -179,13 +168,6 @@ public final class MeUpgradeRecipeMachineRuntime {
         this.outputMode = outputMode().next();
         this.support.invalidatePatternIoCache();
         this.tile.setChanged();
-    }
-
-    private AeOutputMode effectiveOutputMode() {
-        return this.tile instanceof TileEntityFactory<?> factory
-                        && factory.getFactoryType() == FactoryType.INFUSING
-                ? MeInfusionModePolicy.effectiveOutputMode(outputMode())
-                : outputMode();
     }
 
     public void addTrackers(MekanismContainer container, boolean target) {

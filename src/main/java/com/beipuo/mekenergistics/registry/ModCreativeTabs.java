@@ -1,6 +1,9 @@
 package com.beipuo.mekenergistics.registry;
 
 import com.beipuo.mekenergistics.MekEnergistics;
+import com.beipuo.mekenergistics.upgrade.MeMekanismUpgrades;
+import com.beipuo.mekenergistics.upgrade.MeUpgradeType;
+import mekanism.common.registries.MekanismBlocks;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
@@ -16,11 +19,11 @@ public final class ModCreativeTabs {
             "main",
             () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.mekenergistics"))
-                    .icon(() -> ModItems.ME_PATTERN_PROVIDER_UPGRADE.get().getDefaultInstance())
+                    .icon(() -> MekanismBlocks.ENRICHMENT_CHAMBER.asItem().getDefaultInstance())
                     .displayItems((parameters, output) -> {
-                        output.accept(ModItems.ME_PATTERN_PROVIDER_UPGRADE.get());
-                        output.accept(ModItems.ME_PASSIVE_CRAFTING_UPGRADE.get());
-                        output.accept(ModItems.ME_OUTPUT_INTERFACE_UPGRADE.get());
+                        for (MeUpgradeType type : MeUpgradeType.values()) {
+                            output.accept(MeMekanismUpgrades.stack(parameters.holders(), type));
+                        }
                     })
                     .build()
     );

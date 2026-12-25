@@ -22,7 +22,7 @@ public final class MeOwnerHelper {
 
     public static void claimMekanismOwnerIfMissing(TileEntityMekanism tile, ServerPlayer player) {
         if (tile.hasSecurity() && tile.getOwnerUUID() == null) {
-            tile.setOwnerUUID(player.getUUID());
+            tile.setOwnerUUID(player.getUUID(), null);
             PacketDistributor.sendToAllPlayers(new PacketSyncSecurity(player.getUUID()));
         }
     }

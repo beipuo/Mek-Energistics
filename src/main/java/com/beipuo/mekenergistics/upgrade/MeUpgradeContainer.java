@@ -1,9 +1,12 @@
 package com.beipuo.mekenergistics.upgrade;
 
 import java.util.Objects;
-import java.util.function.Supplier;
+import mekanism.api.upgrade.Upgrade;
+import mekanism.common.tile.base.TileEntityMekanism;
 import mekanism.common.tile.component.TileComponentUpgrade;
+import net.minecraft.core.Holder;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Single source of truth for one machine's ME upgrade state. Handles queries, install, uninstall,
@@ -16,17 +19,17 @@ public final class MeUpgradeContainer {
     private MeUpgradeData data;
     private final MeUpgradeStateOwner owner;
     private final Runnable changeNotifier;
-    private final Supplier<TileComponentUpgrade> nativeComponent;
+    private final @Nullable TileEntityMekanism tile;
 
     public MeUpgradeContainer(@NotNull MeUpgradeStateOwner owner, @NotNull Runnable changeNotifier) {
-        this(owner, changeNotifier, () -> null);
+        this(owner, changeNotifier, null);
     }
 
     public MeUpgradeContainer(@NotNull MeUpgradeStateOwner owner, @NotNull Runnable changeNotifier,
-            @NotNull Supplier<TileComponentUpgrade> nativeComponent) {
+            @Nullable TileEntityMekanism tile) {
         this.owner = Objects.requireNonNull(owner, "owner");
         this.changeNotifier = Objects.requireNonNull(changeNotifier, "changeNotifier");
-        this.nativeComponent = Objects.requireNonNull(nativeComponent, "nativeComponent");
+        this.tile = tile;
         this.data = MeUpgradeData.EMPTY;
     }
 
@@ -37,7 +40,8 @@ public final class MeUpgradeContainer {
     public int count(MeUpgradeType type) {
         TileComponentUpgrade component = nativeComponent();
         if (component != null) {
-            return component.getUpgrades(MeMekanismUpgrades.forType(type));
+            Holder<Upgrade> upgrade = nativeUpgrade(type);
+            return upgrade == null ? 0 : component.getUpgrades(upgrade);
         }
         return this.data.count(type);
     }
@@ -77,7 +81,12 @@ public final class MeUpgradeContainer {
         }
         TileComponentUpgrade component = nativeComponent();
         if (component != null) {
-            int added = component.addUpgrades(MeMekanismUpgrades.forType(type), amount);
+            Holder<Upgrade> upgrade = nativeUpgrade(type);
+            if (upgrade == null || tile.getLevel() == null || !component.supports(upgrade)
+                    || amount > upgrade.value().max() - component.getUpgrades(upgrade)) {
+                return MeUpgradeConflictPolicy.Result.blocked();
+            }
+            int added = component.addUpgrades(tile.getLevel().registryAccess(), upgrade, amount);
             return added == amount ? MeUpgradeConflictPolicy.Result.ok()
                     : MeUpgradeConflictPolicy.Result.blocked();
         }
@@ -94,8 +103,7 @@ public final class MeUpgradeContainer {
         if (!this.owner.supportsUpgrade(type)) {
             return MeUpgradeConflictPolicy.Result.unsupported();
         }
-        int target = count(type) + amount;
-        if (target > type.getMaxCount()) {
+        if (amount > type.getMaxCount() - count(type)) {
             return MeUpgradeConflictPolicy.Result.limitReached();
         }
         MeUpgradeType conflict = MeUpgradeConflictPolicy.conflictWith(type, this::isInstalled).orElse(null);
@@ -113,28 +121,30 @@ public final class MeUpgradeContainer {
         return uninstall(type, 1);
     }
 
+    /** Shared by programmatic removal and the native Mekanism upgrade window. */
+    public boolean canUninstall(MeUpgradeType type) {
+        if (type == null || !isInstalled(type)) return false;
+        return switch (type) {
+            case PATTERN_PROVIDER -> this.owner.isPatternInventoryEmpty()
+                    && !isInstalled(MeUpgradeType.PASSIVE_CRAFTING);
+            case OUTPUT_INTERFACE -> this.owner.isInterfaceInventoryEmpty();
+            case PASSIVE_CRAFTING -> true;
+        };
+    }
+
     public boolean uninstall(MeUpgradeType type, int amount) {
-        if (type == null || amount <= 0 || !isInstalled(type)) {
-            return false;
-        }
-        if (type == MeUpgradeType.PATTERN_PROVIDER) {
-            if (!this.owner.isPatternInventoryEmpty()) {
-                return false;
-            }
-            if (isInstalled(MeUpgradeType.PASSIVE_CRAFTING)) {
-                return false;
-            }
-        }
-        if (type == MeUpgradeType.OUTPUT_INTERFACE && !this.owner.isInterfaceInventoryEmpty()) {
+        if (amount <= 0 || !canUninstall(type)) {
             return false;
         }
         TileComponentUpgrade component = nativeComponent();
         if (component != null) {
-            int before = component.getUpgrades(MeMekanismUpgrades.forType(type));
+            Holder<Upgrade> upgrade = nativeUpgrade(type);
+            if (upgrade == null || tile.getLevel() == null) return false;
+            int before = component.getUpgrades(upgrade);
             for (int i = 0; i < Math.min(amount, before); i++) {
-                component.removeUpgrade(MeMekanismUpgrades.forType(type), false);
+                component.removeUpgrade(tile.getLevel().registryAccess(), upgrade, false);
             }
-            return component.getUpgrades(MeMekanismUpgrades.forType(type)) < before;
+            return component.getUpgrades(upgrade) < before;
         }
         this.data = this.data.with(type, this.data.count(type) - amount);
         notifyChanged();
@@ -162,7 +172,7 @@ public final class MeUpgradeContainer {
     /** Moves pre-native save data into Mekanism's component once, then clears the legacy counts. */
     public void migrateToNativeComponent() {
         TileComponentUpgrade component = nativeComponent();
-        if (component == null || this.data.counts().isEmpty()) {
+        if (component == null || tile.getLevel() == null || this.data.counts().isEmpty()) {
             return;
         }
         java.util.Map<MeUpgradeType, Integer> unmigrated = new java.util.EnumMap<>(MeUpgradeType.class);
@@ -171,10 +181,11 @@ public final class MeUpgradeContainer {
             if (legacy <= 0) {
                 continue;
             }
-            int missing = legacy - component.getUpgrades(MeMekanismUpgrades.forType(type));
-            if (missing > 0 && component.supports(MeMekanismUpgrades.forType(type))) {
-                component.addUpgrades(MeMekanismUpgrades.forType(type), missing);
-                missing = legacy - component.getUpgrades(MeMekanismUpgrades.forType(type));
+            Holder<Upgrade> upgrade = nativeUpgrade(type);
+            int missing = legacy - count(type);
+            if (missing > 0 && upgrade != null && component.supports(upgrade)) {
+                component.addUpgrades(tile.getLevel().registryAccess(), upgrade, missing);
+                missing = legacy - component.getUpgrades(upgrade);
             }
             if (missing > 0) {
                 unmigrated.put(type, missing);
@@ -193,7 +204,12 @@ public final class MeUpgradeContainer {
     }
 
     private TileComponentUpgrade nativeComponent() {
-        return this.nativeComponent.get();
+        return tile != null && tile.supportsUpgrades() ? tile.getComponent() : null;
+    }
+
+    private @Nullable Holder<Upgrade> nativeUpgrade(MeUpgradeType type) {
+        var registry = tile.getUpgradeRegistry();
+        return registry == null ? null : registry.get(MeMekanismUpgrades.forType(type)).orElse(null);
     }
 
     private void notifyChanged() {
