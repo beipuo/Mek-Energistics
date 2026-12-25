@@ -3,8 +3,6 @@ package com.beipuo.mekenergistics.blockentity.support.io;
 import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import java.util.Set;
-import net.neoforged.neoforge.transfer.transaction.Transaction;
-import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.Nullable;
 
 /** A transactional machine input that accepts one or more AE key types. */
@@ -22,10 +20,10 @@ public interface MeInputPort {
     }
 
     /** Returns the amount accepted. */
-    long insert(AEKey key, long amount, TransactionContext transaction);
+    long insert(AEKey key, long amount, MeTransferBatch transaction);
 
     default long insert(AEKey key, long amount, Actionable action) {
-        try (var transaction = Transaction.openRoot()) {
+        try (var transaction = MeTransferBatch.open()) {
             long accepted = insert(key, amount, transaction);
             if (accepted > 0 && action == Actionable.MODULATE) transaction.commit();
             return accepted;

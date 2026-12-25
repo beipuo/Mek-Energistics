@@ -17,14 +17,8 @@ final class MeNetworkEnergyHelper {
         if (buffer == null) return;
         long stored = buffer.getAmountAsLong();
         long capacity = buffer.getCapacityAsLong();
-        // Mekanism 10.8 sizes its machine buffers for at least four ticks of use,
-        // including the parallel processes of a factory. Leave room for local power
-        // when the server prefers it, and avoid a network walk on every recipe check.
-        boolean preferNetwork = MekEnergisticsConfig.preferNetworkEnergy();
-        long threshold = Math.ceilDiv(capacity, preferNetwork ? 2 : 4);
-        if (stored >= threshold) return;
-        long target = preferNetwork ? capacity : Math.ceilDiv(capacity, 2);
-        long requested = Math.min(Integer.MAX_VALUE, target - stored);
+        long requested = MeEnergyRefillPolicy.requestedFe(stored, capacity, MekEnergisticsConfig.preferNetworkEnergy());
+        if (requested <= 0) return;
         var energy = grid.getEnergyService();
         double available = energy.extractAEPower(PowerUnit.FE.convertTo(PowerUnit.AE, requested),
                 Actionable.SIMULATE, PowerMultiplier.ONE);

@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.LongPredicate;
-import net.neoforged.neoforge.transfer.transaction.Transaction;
+import com.beipuo.mekenergistics.blockentity.support.io.MeDispatchExecutor.Insertion;
 
 public final class MePatternInputRouter {
     /** A malformed port must never be able to monopolize the server thread. */
@@ -26,7 +26,7 @@ public final class MePatternInputRouter {
 
     public static boolean route(KeyCounter[] inputHolders, List<? extends MeInputPort> ports) {
         Plan plan = plan(inputHolders, ports);
-        return plan != null && executePlan(plan.insertions);
+        return plan != null && MeDispatchExecutor.executePlan(plan.insertions);
     }
 
     /** A fully simulated physical assignment, reusable only on the same stable ports. */
@@ -96,7 +96,7 @@ public final class MePatternInputRouter {
                 }
                 reservations.put(insertion.port(), reserved + insertion.amount());
             }
-            return executePlan(this.insertions);
+            return MeDispatchExecutor.executePlan(this.insertions);
         }
     }
 
@@ -112,7 +112,7 @@ public final class MePatternInputRouter {
         }
 
         Assignment assignment = new Assignment();
-        return assignment.assignLanes(laneInputs, lanePorts, 0) && executePlan(assignment.plan);
+        return assignment.assignLanes(laneInputs, lanePorts, 0) && MeDispatchExecutor.executePlan(assignment.plan);
     }
 
     static Plan lanePlan(KeyCounter[] inputs, List<? extends List<? extends MeInputPort>> lanes) {
@@ -510,24 +510,4 @@ public final class MePatternInputRouter {
         }
     }
 
-    /** Every slot and tank shares the same transaction, including overlapping factory inputs. */
-    private static boolean executePlan(List<Insertion> plan) {
-        try (var transaction = Transaction.openRoot()) {
-            try {
-                for (Insertion insertion : plan) {
-                    if (insertion.port().insert(insertion.key(), insertion.amount(), transaction) != insertion.amount()) {
-                        return false;
-                    }
-                }
-            } catch (RuntimeException exception) {
-                com.beipuo.mekenergistics.MekEnergistics.LOGGER.debug("Native pattern insertion failed; rolling back", exception);
-                return false;
-            }
-            transaction.commit();
-            return true;
-        }
-    }
-
-    private record Insertion(MeInputPort port, AEKey key, long amount) {
-    }
 }

@@ -4,11 +4,9 @@ import appeng.api.config.Actionable;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.security.IActionSource;
-import appeng.api.networking.storage.IStorageService;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
 import appeng.api.storage.MEStorage;
-import appeng.api.storage.StorageHelper;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
 import com.beipuo.mekenergistics.upgrade.MeAutomationStatus;
 import com.beipuo.mekenergistics.upgrade.MeInterfaceConfig;
@@ -168,18 +166,8 @@ final class MeInterfaceStock {
         if (!supplying) {
             return false;
         }
-        long accepted = layout.supply(key, stocked.amount(), configured.amount(), beside, Actionable.SIMULATE);
-        long extracted = accepted <= 0 ? 0 : this.inventory.extract(slot, key, accepted, Actionable.MODULATE);
-        if (extracted <= 0) {
-            return false;
-        }
-        long routed = layout.supply(key, extracted, configured.amount(), beside, Actionable.MODULATE);
-        long refused = extracted - routed;
-        if (refused > 0) {
-            long restored = this.inventory.insert(slot, key, refused, Actionable.MODULATE);
-            returnToNetwork(key, refused - restored, network);
-        }
-        return routed > 0;
+        return MeInterfaceTransfer.supply(this.inventory, slot, key, stocked.amount(), configured.amount(),
+                layout, beside, remaining -> returnToNetwork(key, remaining, network));
     }
 
     private static boolean needsOrder(GenericStack configured, long missing) {
@@ -202,7 +190,7 @@ final class MeInterfaceStock {
         AEKey key = configured.what();
         // The cached inventory may still count what restocking has just taken.
         if (supplying && needsOrder(configured, missing)
-                && network.extract(key, 1, Actionable.SIMULATE, this.actionSource) <= 0) {
+                && !MeNetworkServices.available(network, key, this.actionSource)) {
             this.crafting.request(slot, key, missing, grid, level);
         } else {
             this.crafting.settle(slot);
@@ -228,7 +216,7 @@ final class MeInterfaceStock {
         long missing = Math.max(0, configured.amount() - (stocked == null ? 0 : stocked.amount()));
         long capacity = this.inventory.insert(slot, key, missing, Actionable.SIMULATE);
         long extracted = capacity <= 0 ? 0
-                : StorageHelper.poweredExtraction(grid.getEnergyService(), network, key, capacity, this.actionSource);
+                : MeNetworkServices.withdraw(grid, network, key, capacity, this.actionSource);
         this.shortfall[slot] = Math.max(0, capacity - Math.max(0, extracted));
         if (extracted <= 0) {
             return changed;
@@ -249,7 +237,7 @@ final class MeInterfaceStock {
         if (amount <= 0) {
             return;
         }
-        long inserted = network == null ? 0 : network.insert(key, amount, Actionable.MODULATE, this.actionSource);
+        long inserted = MeNetworkServices.deposit(network, key, amount, this.actionSource);
         if (inserted < amount) {
             buffer(key, amount - inserted);
         }
@@ -273,7 +261,7 @@ final class MeInterfaceStock {
         boolean changed = false;
         for (int i = this.recovery.size() - 1; i >= 0; i--) {
             GenericStack entry = this.recovery.get(i);
-            long inserted = network.insert(entry.what(), entry.amount(), Actionable.MODULATE, this.actionSource);
+            long inserted = MeNetworkServices.deposit(network, entry.what(), entry.amount(), this.actionSource);
             if (inserted <= 0) {
                 continue;
             }
@@ -292,8 +280,7 @@ final class MeInterfaceStock {
 
     @Nullable
     private static MEStorage networkStorage(@Nullable IGrid grid) {
-        IStorageService service = grid == null ? null : grid.getService(IStorageService.class);
-        return service == null ? null : service.getInventory();
+        return MeNetworkServices.storage(grid);
     }
 
     void save(CompoundTag tag, HolderLookup.Provider registries) {

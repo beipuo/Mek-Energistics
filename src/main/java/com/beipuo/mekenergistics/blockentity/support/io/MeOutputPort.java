@@ -14,6 +14,15 @@ public interface MeOutputPort {
     /** Transfers up to the current output amount to ME and returns the amount actually moved. */
     long transfer(AEKey key, long amount, BiFunction<AEKey, Long, Long> networkInserter);
 
+    default long transfer(AEKey key, long amount, BiFunction<AEKey, Long, Long> networkInserter,
+            java.util.function.BiConsumer<AEKey, Long> recover) {
+        return transfer(key, amount, networkInserter);
+    }
+
+    static void requireRecovery(AEKey key, long amount) {
+        throw new IllegalStateException("Output recovery requires a machine owner: " + amount + " of " + key);
+    }
+
     /** The slot or tank this port empties. */
     Object container();
 }

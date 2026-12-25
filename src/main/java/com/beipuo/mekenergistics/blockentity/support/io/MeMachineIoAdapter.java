@@ -13,13 +13,12 @@ import mekanism.api.inventory.IInventorySlot;
 import mekanism.api.resource.IResourceContainer;
 import net.neoforged.neoforge.transfer.resource.Resource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
-import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.Nullable;
 
 public final class MeMachineIoAdapter {
     private static final MeInputPort UNAVAILABLE_INPUT = new MeInputPort() {
         @Override public boolean supports(AEKey key) { return false; }
-        @Override public long insert(AEKey key, long amount, TransactionContext transaction) { return 0; }
+        @Override public long insert(AEKey key, long amount, MeTransferBatch transaction) { return 0; }
         @Override public long contentStamp() { return EMPTY_STAMP; }
     };
 
@@ -77,11 +76,11 @@ public final class MeMachineIoAdapter {
             }
 
             @Override
-            public long insert(AEKey key, long amount, TransactionContext transaction) {
+            public long insert(AEKey key, long amount, MeTransferBatch transaction) {
                 if (!supports(key) || amount <= 0) return 0;
                 R resource = resourceOf.apply(type.cast(key));
                 int offered = (int) Math.min(amount, container.getNeededAsInt(resource));
-                return offered <= 0 ? 0 : container.insert(resource, offered, transaction, automation);
+                return offered <= 0 ? 0 : container.insert(resource, offered, transaction.context(), automation);
             }
 
             @Override
@@ -130,7 +129,7 @@ public final class MeMachineIoAdapter {
             }
 
             @Override
-            public long insert(AEKey key, long amount, TransactionContext transaction) {
+            public long insert(AEKey key, long amount, MeTransferBatch transaction) {
                 if (key == null || amount <= 0 || inputPorts.isEmpty()) {
                     return 0;
                 }
@@ -189,6 +188,12 @@ public final class MeMachineIoAdapter {
 
             @Override
             public long transfer(AEKey key, long amount, BiFunction<AEKey, Long, Long> networkInserter) {
+                return transfer(key, amount, networkInserter, MeOutputPort::requireRecovery);
+            }
+
+            @Override
+            public long transfer(AEKey key, long amount, BiFunction<AEKey, Long, Long> networkInserter,
+                    java.util.function.BiConsumer<AEKey, Long> recover) {
                 if (amount <= 0 || !key.equals(key())) return 0;
                 var before = container.asStack();
                 long extracted = Math.min(amount, before.amount());
@@ -210,7 +215,14 @@ public final class MeMachineIoAdapter {
                     return inserted;
                 } finally {
                     if (inserted < extracted) {
-                        container.setContents(before.resource(), before.amount() - inserted, null);
+                        // Never overwrite a concurrent/reentrant change made during the network call.
+                        long refused = extracted - inserted;
+                        long live = container.amountAsLong();
+                        if (live == before.amount() - extracted && (live == 0 || before.resource().equals(container.resource()))) {
+                            container.setContents(before.resource(), live + refused, null);
+                        } else {
+                            recover.accept(key, refused);
+                        }
                     }
                 }
             }

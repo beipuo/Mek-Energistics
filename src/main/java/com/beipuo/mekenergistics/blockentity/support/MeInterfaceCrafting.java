@@ -84,7 +84,7 @@ final class MeInterfaceCrafting implements ICraftingRequester {
             order.state = State.ORDERING;
             return;
         }
-        ICraftingService service = grid.getCraftingService();
+        ICraftingService service = MeNetworkServices.crafting(grid);
         if (order.calculation != null) {
             if (order.calculation.isDone()) {
                 submit(order, service, level.getGameTime());

@@ -17,7 +17,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import mekanism.common.inventory.slot.BasicInventorySlot;
+import java.util.function.IntFunction;
 import org.jetbrains.annotations.Nullable;
 
 /** Remembers only assignments whose complete declared output was actually returned. */
@@ -46,9 +46,9 @@ final class MeConfirmedDispatchCache {
     private final Map<IPatternDetails, Slot> byInstance = new IdentityHashMap<>();
     private final Set<Slot> waiting = new HashSet<>();
 
-    void rebuild(List<BasicInventorySlot> inventory,
+    void rebuild(int count, IntFunction<net.minecraft.world.item.ItemStack> inventory,
             List<IPatternDetails> patterns) {
-        slots = Arrays.copyOf(slots, inventory.size());
+        slots = Arrays.copyOf(slots, count);
         registered.clear();
         byInput.clear();
         byDefinition.clear();
@@ -56,7 +56,7 @@ final class MeConfirmedDispatchCache {
         waiting.clear();
         var available = new HashMap<AEKey, ArrayDeque<Slot>>();
         for (int i = 0; i < slots.length; i++) {
-            var stack = inventory.get(i).asItemStack();
+            var stack = inventory.apply(i);
             var key = stack.isEmpty() ? null : AEItemKey.of(stack);
             if (key == null) { slots[i] = null; continue; }
             if (slots[i] == null || !key.equals(slots[i].definition)) slots[i] = new Slot(key);

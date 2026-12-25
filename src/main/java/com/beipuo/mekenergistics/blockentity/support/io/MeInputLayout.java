@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
-import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -305,7 +304,7 @@ public record MeInputLayout(List<? extends MeInputPort> ports,
     /** A port that keeps its place free by refusing some keys. */
     private record ReservedPort(MeInputPort port, Set<AEKey> refused) implements MeInputPort {
         @Override public boolean supports(AEKey key) { return !this.refused.contains(key) && this.port.supports(key); }
-        @Override public long insert(AEKey key, long amount, TransactionContext transaction) {
+        @Override public long insert(AEKey key, long amount, MeTransferBatch transaction) {
             return this.refused.contains(key) ? 0 : this.port.insert(key, amount, transaction);
         }
         @Override public long contentStamp() { return this.port.contentStamp(); }
