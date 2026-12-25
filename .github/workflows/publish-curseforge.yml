@@ -64,7 +64,10 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           mkdir -p build/libs
-          gh release download "$TAG" --pattern "mekenergistics-$TAG.jar" --dir build/libs
+          MOD_ID=$(sed -n 's/^mod_id=//p' gradle.properties)
+          MC=$(sed -n 's/^minecraft_version=//p' gradle.properties)
+          VERSION=$(sed -n 's/^mod_version=//p' gradle.properties)
+          gh release download "$TAG" --pattern "${MOD_ID}-${MC}-${VERSION}.jar" --dir build/libs
           sha256sum build/libs/*.jar
 
       - name: Verify required dependency pins in build.gradle
