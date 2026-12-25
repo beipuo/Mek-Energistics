@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class MekanismContainerPatternQuickMoveMixin {
     @Shadow
     protected abstract ItemStack transferSuccess(@NotNull Slot currentSlot, @NotNull Player player,
-            @NotNull ItemStack slotStack, @NotNull ItemStack stackToInsert);
+            int amountInserted);
 
     @Inject(method = "quickMoveStack", at = @At("HEAD"), cancellable = true)
     private void mekenergistics$quickMovePattern(Player player, int slotId,
@@ -36,7 +36,7 @@ public abstract class MekanismContainerPatternQuickMoveMixin {
             return;
         }
         Slot currentSlot = container.slots.get(slotId);
-        if (currentSlot instanceof InventoryContainerSlot || !currentSlot.hasItem()) {
+        if (currentSlot instanceof InventoryContainerSlot || !currentSlot.hasItem() || !currentSlot.mayPickup(player)) {
             return;
         }
         ItemStack slotStack = currentSlot.getItem();
@@ -45,8 +45,9 @@ public abstract class MekanismContainerPatternQuickMoveMixin {
         }
         ItemStack remaining = MePatternQuickMoveContainer.insertIntoPatternSlots(
                 slotStack, machine.getPatternSlots());
-        if (remaining.getCount() != slotStack.getCount()) {
-            cir.setReturnValue(transferSuccess(currentSlot, player, slotStack, remaining));
+        int inserted = slotStack.count() - remaining.count();
+        if (inserted > 0) {
+            cir.setReturnValue(transferSuccess(currentSlot, player, inserted));
         }
     }
 }

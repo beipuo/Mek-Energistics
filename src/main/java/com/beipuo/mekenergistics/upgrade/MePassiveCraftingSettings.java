@@ -2,6 +2,7 @@ package com.beipuo.mekenergistics.upgrade;
 
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
+import com.beipuo.mekenergistics.blockentity.support.MeStorageTags;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -141,7 +142,9 @@ public final class MePassiveCraftingSettings {
         } else {
             ListTag keys = new ListTag();
             for (AEKey key : this.refilling) {
-                keys.add(key.toTagGeneric(registries));
+                var output = MeStorageTags.output(registries);
+                key.toTagGeneric(output);
+                keys.add(output.buildResult());
             }
             tag.put(TAG_REFILLING, keys);
         }
@@ -152,31 +155,33 @@ public final class MePassiveCraftingSettings {
         ListTag buffer = new ListTag();
         for (RecoveryEntry entry : this.recoveryBuffer) {
             CompoundTag entryTag = new CompoundTag();
-            entryTag.put(TAG_RECOVERY_KEY, GenericStack.writeTag(registries, new GenericStack(entry.key, entry.amount)));
+            entryTag.put(TAG_RECOVERY_KEY, MeStorageTags.writeStack(registries, new GenericStack(entry.key, entry.amount)));
             buffer.add(entryTag);
         }
         tag.put(TAG_RECOVERY_BUFFER, buffer);
     }
 
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
-        set(tag.contains("PassiveCraftingInterval") ? tag.getInt("PassiveCraftingInterval") : DEFAULT_INTERVAL_TICKS,
-                tag.contains("PassiveCraftingMultiplier") ? tag.getLong("PassiveCraftingMultiplier") : 1);
-        setReserve(tag.getLong(TAG_RESERVE));
-        setOrder(MePassiveOrder.byId(tag.getByte(TAG_ORDER)));
-        this.patternScanCursor = tag.contains("PassiveCraftingScanCursor") ? tag.getInt("PassiveCraftingScanCursor") : 0;
-        setStockTarget(tag.getLong(TAG_STOCK_LOW), tag.getLong(TAG_STOCK_HIGH));
+        set(tag.getIntOr("PassiveCraftingInterval", DEFAULT_INTERVAL_TICKS),
+                tag.getLongOr("PassiveCraftingMultiplier", 1));
+        setReserve(tag.getLongOr(TAG_RESERVE, 0));
+        setOrder(MePassiveOrder.byId(tag.getByteOr(TAG_ORDER, (byte) 0)));
+        this.patternScanCursor = Math.max(0, tag.getIntOr("PassiveCraftingScanCursor", 0));
+        setStockTarget(tag.getLongOr(TAG_STOCK_LOW, 0), tag.getLongOr(TAG_STOCK_HIGH, 0));
         this.refilling.clear();
-        for (Tag entry : tag.getList(TAG_REFILLING, Tag.TAG_COMPOUND)) {
-            AEKey key = AEKey.fromTagGeneric(registries, (CompoundTag) entry);
+        for (Tag entry : tag.getListOrEmpty(TAG_REFILLING)) {
+            if (!(entry instanceof CompoundTag keyTag)) continue;
+            AEKey key = AEKey.fromTagGeneric(MeStorageTags.input(registries, keyTag));
             if (key != null) {
                 this.refilling.add(key);
             }
         }
         this.recoveryBuffer.clear();
-        ListTag buffer = tag.getList(TAG_RECOVERY_BUFFER, CompoundTag.TAG_COMPOUND);
+        ListTag buffer = tag.getListOrEmpty(TAG_RECOVERY_BUFFER);
         for (int i = 0; i < buffer.size(); i++) {
             try {
-                GenericStack stack = GenericStack.readTag(registries, buffer.getCompound(i).getCompound(TAG_RECOVERY_KEY));
+                GenericStack stack = MeStorageTags.readStack(registries,
+                        buffer.getCompoundOrEmpty(i).getCompoundOrEmpty(TAG_RECOVERY_KEY));
                 if (stack != null && stack.amount() > 0) {
                     this.recoveryBuffer.add(new RecoveryEntry(stack.what(), stack.amount()));
                 }

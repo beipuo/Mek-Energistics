@@ -6,13 +6,11 @@ import com.beipuo.mekenergistics.blockentity.support.io.MeInputPort;
 import com.beipuo.mekenergistics.blockentity.support.io.MeMachineIoAdapter;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
-import com.beipuo.mekenergistics.compat.magic.MagicPatternAutomationBridge;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
-import mekanism.api.chemical.IChemicalTank;
-import mekanism.api.fluid.IExtendedFluidTank;
+import mekanism.api.fluid.IFluidTank;
 import mekanism.api.inventory.IInventorySlot;
 import mekanism.common.tile.base.TileEntityMekanism;
 import net.minecraft.world.item.ItemStack;
@@ -31,7 +29,7 @@ public final class MePatternAutomationProfiles {
         if (tile instanceof IMePatternAutomationHost host) {
             return host;
         }
-        return MagicPatternAutomationBridge.asHost(tile);
+        return null;
     }
 
     public static boolean isUpgradeTarget(Object tile) {
@@ -70,11 +68,8 @@ public final class MePatternAutomationProfiles {
                 ports.add(MeMachineIoAdapter.itemInput(slot));
             }
         }
-        for (IExtendedFluidTank tank : excludeFluids(host.mePatternFluidInputs(), excluded)) {
+        for (IFluidTank tank : excludeFluids(host.mePatternFluidInputs(), excluded)) {
             ports.add(MeMachineIoAdapter.fluidInput(tank));
-        }
-        for (IChemicalTank tank : excludeChemicals(host.mePatternChemicalInputs(), excluded)) {
-            ports.add(MeMachineIoAdapter.chemicalInput(tank));
         }
         return MeInputLayout.unordered(ports);
     }
@@ -88,11 +83,8 @@ public final class MePatternAutomationProfiles {
         for (IInventorySlot slot : excludeSlots(host.mePatternItemOutputs(), excluded)) {
             ports.add(MeMachineIoAdapter.itemOutput(slot));
         }
-        for (IExtendedFluidTank tank : excludeFluids(host.mePatternFluidOutputs(), excluded)) {
+        for (IFluidTank tank : excludeFluids(host.mePatternFluidOutputs(), excluded)) {
             ports.add(MeMachineIoAdapter.fluidOutput(tank));
-        }
-        for (IChemicalTank tank : excludeChemicals(host.mePatternChemicalOutputs(), excluded)) {
-            ports.add(MeMachineIoAdapter.chemicalOutput(tank));
         }
         return List.copyOf(ports);
     }
@@ -101,7 +93,6 @@ public final class MePatternAutomationProfiles {
         IdentityHashMap<Object, Boolean> excluded = new IdentityHashMap<>();
         addAll(excluded, host.mePersistentItemInputs());
         addAll(excluded, host.mePersistentFluidInputs());
-        addAll(excluded, host.mePersistentChemicalInputs());
         addAll(excluded, host.meManualOnlyItemSlots());
         return excluded.keySet();
     }
@@ -131,25 +122,12 @@ public final class MePatternAutomationProfiles {
         return kept;
     }
 
-    private static List<IExtendedFluidTank> excludeFluids(List<IExtendedFluidTank> tanks, Set<Object> excluded) {
+    private static List<IFluidTank> excludeFluids(List<IFluidTank> tanks, Set<Object> excluded) {
         if (tanks == null || tanks.isEmpty()) {
             return List.of();
         }
-        List<IExtendedFluidTank> kept = new ArrayList<>(tanks.size());
-        for (IExtendedFluidTank tank : tanks) {
-            if (tank != null && !excluded.contains(tank)) {
-                kept.add(tank);
-            }
-        }
-        return kept;
-    }
-
-    private static List<IChemicalTank> excludeChemicals(List<IChemicalTank> tanks, Set<Object> excluded) {
-        if (tanks == null || tanks.isEmpty()) {
-            return List.of();
-        }
-        List<IChemicalTank> kept = new ArrayList<>(tanks.size());
-        for (IChemicalTank tank : tanks) {
+        List<IFluidTank> kept = new ArrayList<>(tanks.size());
+        for (IFluidTank tank : tanks) {
             if (tank != null && !excluded.contains(tank)) {
                 kept.add(tank);
             }

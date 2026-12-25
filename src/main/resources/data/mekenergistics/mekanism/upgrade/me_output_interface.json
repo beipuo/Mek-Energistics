@@ -1,0 +1,10 @@
+{
+  "color": "#55FF55",
+  "description": {
+    "translate": "upgrade.mekenergistics.me_output_interface.description"
+  },
+  "display_name": {
+    "translate": "upgrade.mekenergistics.me_output_interface"
+  },
+  "max": 1
+}

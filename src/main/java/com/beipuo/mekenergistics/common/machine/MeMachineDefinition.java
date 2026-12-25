@@ -24,7 +24,7 @@ record MeMachineDefinition(
                 null,
                 CompatMachineFamily.MEKANISM_MACHINE,
                 null,
-                factoryType == null ? baseName : factoryType.getRegistryNameComponent(),
+                factoryType == null ? baseName : factoryType.getSerializedName(),
                 baseName,
                 englishName);
     }
@@ -40,7 +40,7 @@ record MeMachineDefinition(
 
     static MeMachineDefinition mekanismFactory(FactoryTier factoryTier, FactoryType factoryType) {
         String tierId = normalizedTier(factoryTier);
-        String machineTypeId = factoryType.getRegistryNameComponent();
+        String machineTypeId = factoryType.getSerializedName();
         return new MeMachineDefinition(
                 factoryType,
                 factoryTier,
@@ -58,8 +58,8 @@ record MeMachineDefinition(
                 null,
                 family,
                 tierId,
-                factoryType.getRegistryNameComponent(),
-                factoryBaseName(tierId, factoryType.getRegistryNameComponent()),
+                factoryType.getSerializedName(),
+                factoryBaseName(tierId, factoryType.getSerializedName()),
                 factoryEnglishName(
                         tierId,
                         factoryType.getRegistryNameComponentCapitalized(),

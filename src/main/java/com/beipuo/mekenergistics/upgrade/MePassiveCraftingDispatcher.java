@@ -12,9 +12,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import me.ramidzkh.mekae2.ae2.MekanismKey;
 import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
 
 public final class MePassiveCraftingDispatcher {
     private MePassiveCraftingDispatcher() {
@@ -27,10 +25,6 @@ public final class MePassiveCraftingDispatcher {
 
         /** Everything the machine holds, so that work under way counts as stock. */
         KeyCounter contents();
-
-        /** The chemical one item turns into inside a machine, or null. */
-        @Nullable
-        GenericStack conversion(AEKey item);
 
         /** Whether the power for extracting all inputs is available. */
         boolean canPay(KeyCounter[] inputs);
@@ -202,42 +196,22 @@ public final class MePassiveCraftingDispatcher {
             GenericStack made = other.getOutputs().isEmpty() ? null : other.getOutputs().getFirst();
             if (made != null && made.what().equals(output.what())) {
                 underWay = saturatedAdd(underWay,
-                        saturatedMultiply(copiesInMachine(other, contents, machine), made.amount()));
+                        saturatedMultiply(copiesInMachine(other, contents), made.amount()));
             }
         }
         return settings.copiesUntilStocked(output.what(), saturatedAdd(stored, underWay), output.amount());
     }
 
-    /**
-     * Crafts whose ingredients the machine already holds. Two things happen to ingredients before the
-     * output appears: items can turn into a chemical, and some recipes use their chemical up gradually.
-     * Both are counted in units of that chemical, and a partly used share counts as a whole one.
-     */
-    private static long copiesInMachine(IPatternDetails pattern, KeyCounter contents, Machine machine) {
+    /** Count complete input sets already held by the machine. */
+    private static long copiesInMachine(IPatternDetails pattern, KeyCounter contents) {
         long copies = Long.MAX_VALUE;
         for (IPatternDetails.IInput input : pattern.getInputs()) {
             if (input == null || input.getMultiplier() <= 0) continue;
             long held = 0;
-            long chemical = 0;
-            long perItem = 1;
             for (GenericStack possible : input.getPossibleInputs()) {
-                if (possible == null || possible.what() == null) continue;
-                AEKey key = possible.what();
-                long amount = contents.get(key);
-                GenericStack conversion = machine.conversion(key);
-                if (key instanceof MekanismKey) {
-                    chemical = saturatedAdd(chemical, amount);
-                } else if (conversion != null && conversion.amount() > 0) {
-                    perItem = conversion.amount();
-                    chemical = saturatedAdd(chemical, contents.get(conversion.what()));
-                    held = saturatedAdd(held, saturatedMultiply(amount, perItem));
-                } else {
-                    held = saturatedAdd(held, amount);
-                }
+                if (possible != null) held = saturatedAdd(held, contents.get(possible.what()));
             }
-            long perCopy = saturatedMultiply(input.getMultiplier(), perItem);
-            long total = saturatedAdd(held, chemical);
-            copies = Math.min(copies, total / perCopy + (chemical > 0 && total % perCopy != 0 ? 1 : 0));
+            copies = Math.min(copies, held / input.getMultiplier());
         }
         return copies == Long.MAX_VALUE ? 0 : copies;
     }

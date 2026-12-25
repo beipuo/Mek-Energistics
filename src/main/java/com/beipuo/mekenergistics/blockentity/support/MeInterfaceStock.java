@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import mekanism.api.Action;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -169,12 +168,12 @@ final class MeInterfaceStock {
         if (!supplying) {
             return false;
         }
-        long accepted = layout.supply(key, stocked.amount(), configured.amount(), beside, Action.SIMULATE);
+        long accepted = layout.supply(key, stocked.amount(), configured.amount(), beside, Actionable.SIMULATE);
         long extracted = accepted <= 0 ? 0 : this.inventory.extract(slot, key, accepted, Actionable.MODULATE);
         if (extracted <= 0) {
             return false;
         }
-        long routed = layout.supply(key, extracted, configured.amount(), beside, Action.EXECUTE);
+        long routed = layout.supply(key, extracted, configured.amount(), beside, Actionable.MODULATE);
         long refused = extracted - routed;
         if (refused > 0) {
             long restored = this.inventory.insert(slot, key, refused, Actionable.MODULATE);
@@ -308,7 +307,7 @@ final class MeInterfaceStock {
         }
         ListTag list = new ListTag();
         for (GenericStack entry : this.recovery) {
-            list.add(GenericStack.writeTag(registries, entry));
+            list.add(MeStorageTags.writeStack(registries, entry));
         }
         tag.put(TAG_RECOVERY, list);
     }
@@ -317,12 +316,12 @@ final class MeInterfaceStock {
         this.config.load(tag, registries);
         this.inventory.load(tag, registries);
         this.crafting.load(tag, registries);
-        this.autoCrafting = tag.getBoolean(TAG_AUTO_CRAFTING);
+        this.autoCrafting = tag.getBooleanOr(TAG_AUTO_CRAFTING, false);
         this.recovery.clear();
-        ListTag list = tag.getList(TAG_RECOVERY, CompoundTag.TAG_COMPOUND);
+        ListTag list = tag.getListOrEmpty(TAG_RECOVERY);
         for (int i = 0; i < list.size(); i++) {
             try {
-                GenericStack stack = GenericStack.readTag(registries, list.getCompound(i));
+                GenericStack stack = MeStorageTags.readStack(registries, list.getCompoundOrEmpty(i));
                 if (stack != null && stack.what() != null && stack.amount() > 0) {
                     this.recovery.add(stack);
                 }

@@ -1,4 +1,4 @@
-# ME 样板自动化接口（API v1）
+# ME 样板自动化接口（API v2）
 
 [English](me-pattern-automation.md) · [返回项目说明](../README_ZH.md)
 
@@ -11,11 +11,11 @@ Mek Energistics 提供的稳定 SPI。第三方 Mekanism 机器实现它之后�
 | `IMePatternAutomationHost` | `com.beipuo.mekenergistics.api.upgrade` |
 | `MePatternAutomation` | `com.beipuo.mekenergistics.api.upgrade` |
 
-当前 `API_VERSION = 1`。只在破坏性改签名时才会加版本；兼容修订可以新增 `default` 方法。
+当前 `API_VERSION = 2`。只在破坏性改签名时才会加版本；兼容修订可以新增 `default` 方法。
 
 运行时请调用 `mePatternAutomationApiVersion()`，不要依赖编译期常量做协商（Java 可能内联 `API_VERSION`）。
 
-遵循 Mekanism 原生侧面 I/O 配置的机器自动接入三种 ME 升级。此 SPI 用于原生配置无法描述的自定义输入输出槽。
+内置适配使用受支持 Mekanism 机器的物品和流体端口。第三方机器需要通过此 SPI 注册，并明确声明输入和输出槽。
 
 ## 你会得到什么
 
@@ -24,7 +24,7 @@ Mek Energistics 提供的稳定 SPI。第三方 Mekanism 机器实现它之后�
 - 给机器加上 ME 样板供应器、被动合成、供料接口三张卡
 - 在 `TileEntityMekanism` 构造时给支持的机器挂上样板槽（子类覆盖 `getInitialInventory` 仍然生效）
 - 通过 `AECapabilities.IN_WORLD_GRID_NODE_HOST` 让 AE 线缆发现主机（NeoForge AE2 不会靠 `instanceof IInWorldGridNodeHost`）
-- 通过 AE2 原生 `PatternProviderLogic` 发布已编码的样板。供应器与机器界面共用样板槽，原料直接进入当前机器允许输入的物品槽、额外槽、流体槽和化学品槽。
+- 通过 AE2 原生 `PatternProviderLogic` 发布已编码的样板。供应器与机器界面共用样板槽，原料直接进入当前机器允许输入的物品槽、额外槽和流体槽。
 - 机器自行选择配方并加工，产物按输出配置返回网络。接入方无需自行计算合成 CPU 的倍率。若 AE2 仍有待发送原料，请保留机器和升级，等原料送完后再拆卡。
 - 把持久槽和手动槽从样板 I/O 里剔除，即使你误把它们也列进了 pattern 列表
 
@@ -35,7 +35,7 @@ Mek Energistics 提供的稳定 SPI。第三方 Mekanism 机器实现它之后�
 - 不要给每台机器再做一块 ME 方块
 - 不要让普通 Mekanism 方块实体去实现 Mek Energistics 内部的 `MeUpgradeableMachine`
 
-Mekanism Magic 已经通过它自己的 `IMekanismMagicAutomation` 接入，不需要再实现本 SPI。有原生 I/O 配置时优先使用原生配置。
+使用自定义 Mekanism 升级标签时，在该标签中加入 `#mekenergistics:me`。
 
 ## 接入步骤
 
@@ -62,8 +62,6 @@ Mekanism Magic 已经通过它自己的 `IMekanismMagicAutomation` 接入，不�
 | `mePatternItemOutputs()` | 必须实现 | 物品输出 |
 | `mePatternFluidInputs()` | 空列表 | 流体输入 |
 | `mePatternFluidOutputs()` | 空列表 | 流体输出 |
-| `mePatternChemicalInputs()` | 空列表 | 化学品输入 |
-| `mePatternChemicalOutputs()` | 空列表 | 化学品输出 |
 
 ### 持久输入（配方需要，但不写进每张样板）
 
@@ -73,7 +71,6 @@ Mekanism Magic 已经通过它自己的 `IMekanismMagicAutomation` 接入，不�
 | --- | --- |
 | `mePersistentItemInputs()` | 空列表 |
 | `mePersistentFluidInputs()` | 空列表 |
-| `mePersistentChemicalInputs()` | 空列表 |
 
 同一对象如果同时出现在 pattern 列表和 persistent 列表里，**会被当成 persistent，从样板端口剔除**。
 
@@ -99,18 +96,18 @@ Mekanism Magic 已经通过它自己的 `IMekanismMagicAutomation` 接入，不�
 
 ```java
 MePatternAutomation.registerBlock(
-        ResourceLocation.fromNamespaceAndPath("mymod", "my_machine"));
+        Identifier.fromNamespaceAndPath("mymod", "my_machine"));
 ```
 
 也接受 `Block` 重载，但 **只有该方块已经出现在 `BuiltInRegistries.BLOCK` 时才会登记**。构造阶段的 `DeferredRegister` 持有者通常还不在注册表里，调用会被静默忽略。
 
-推荐在 `@Mod` 构造函数里用 `ResourceLocation` 登记：
+推荐在 `@Mod` 构造函数里用 `Identifier` 登记：
 
 ```java
 public MyMod(IEventBus modBus) {
     if (ModList.get().isLoaded("mekenergistics")) {
         MePatternAutomation.registerBlock(
-                ResourceLocation.fromNamespaceAndPath("mymod", "my_machine"));
+                Identifier.fromNamespaceAndPath("mymod", "my_machine"));
     }
 }
 ```
@@ -121,19 +118,18 @@ public MyMod(IEventBus modBus) {
 
 Tile 类如果直接 `implements IMePatternAutomationHost`，没有 Mek Energistics 时这个类会加载失败。
 
-可选接入请三选一：
+可选接入有两种方式。
 
 1. 把接口实现放到 **仅在 `mekenergistics` 存在时加载** 的类（独立 compat 类、或带条件的 Mixin）。
 2. 将 `mekenergistics` 设为该机器功能的必需依赖。
-3. 像 Mekanism Magic 那样发布自己的自动化 API，由 Mek Energistics 做桥接。
 
-`mods.toml` 示例：
+`neoforge.mods.toml` 示例：
 
 ```toml
 [[dependencies.mymod]]
     modId="mekenergistics"
     type="optional"
-    versionRange="[3.0.6,)"
+    versionRange="[4.0.0-beta1,)"
     ordering="NONE"
     side="BOTH"
 ```
@@ -182,7 +178,7 @@ public class MyMachineBlockEntity extends TileEntityMekanism
 }
 ```
 
-流体 / 化学品机器覆盖对应的 `mePatternFluid*` / `mePatternChemical*` 方法即可。
+流体机器通过 `mePatternFluid*` 返回 Mekanism 10.8 的 `IFluidTank` 实例。化学品不经过 ME 网络。
 
 ## 约束与常见坑
 
@@ -194,6 +190,6 @@ public class MyMachineBlockEntity extends TileEntityMekanism
 
 ## 版本策略
 
-- v1：本文描述的完整表面。
+- v2 适用于 Minecraft 26.4.1。方块 ID 改用 `Identifier`，流体槽改用 `IFluidTank`，移除化学品端口。旧版接入需要重新编译。
 - 新增 `default` 方法：兼容修订，不升 `API_VERSION`。
 - 改方法签名、收紧语义、删除方法：升 `API_VERSION`。

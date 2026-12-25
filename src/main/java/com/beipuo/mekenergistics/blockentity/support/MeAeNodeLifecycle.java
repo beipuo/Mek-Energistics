@@ -23,7 +23,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -64,9 +63,6 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
         IManagedGridNode node = GridHelper.createManagedNode(this.owner, new NodeListener())
                 .setTagName(TAG_NODE)
                 .setFlags(GridFlags.REQUIRE_CHANNEL);
-        if (this.retainedNodeData != null) {
-            node.loadFromNBT(this.retainedNodeData);
-        }
         return node;
     }
 
@@ -100,6 +96,9 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
         }
         if (this.nodeState == NodeState.DESTROYED) {
             this.mainNode = createManagedNode();
+            if (this.retainedNodeData != null) {
+                this.mainNode.deserialize(MeStorageTags.input(level.registryAccess(), this.retainedNodeData));
+            }
             this.nodeState = NodeState.NEW;
         }
         if (this.nodeState == NodeState.NEW) {
@@ -109,7 +108,7 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
                 int priority = machine.getPatternPriority();
                 this.provider = new MeMachinePatternProvider(this.mainNode, machine).getLogic();
                 if (this.retainedProviderData != null) {
-                    this.provider.readFromNBT(this.retainedProviderData, level.registryAccess());
+                    this.provider.readFromNBT(MeStorageTags.input(level.registryAccess(), this.retainedProviderData));
                     this.retainedProviderData = null;
                 } else if (priority != 0) {
                     this.provider.setPriority(priority);
@@ -202,28 +201,29 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
         return node == null || !node.isActive() ? null : node.getGrid();
     }
 
-    public void saveNode(CompoundTag tag) {
+    public void saveNode(CompoundTag tag, HolderLookup.Provider registries) {
         boolean nodeMissing = this.nodeState == NodeState.DESTROYED || this.mainNode.getNode() == null;
         if (nodeMissing && this.retainedNodeData != null) {
             // Before the first tick (or after destruction) AE2 has no live node to serialize. A
             // chunk saved in that window must keep the loaded node data, including the owning
             // player, instead of writing nothing.
             if (this.retainedNodeData.contains(TAG_NODE)) {
-                tag.put(TAG_NODE, this.retainedNodeData.getCompound(TAG_NODE).copy());
+                tag.put(TAG_NODE, this.retainedNodeData.getCompoundOrEmpty(TAG_NODE).copy());
             }
             return;
         }
-        this.mainNode.saveToNBT(tag);
+        var output = MeStorageTags.output(registries);
+        this.mainNode.serialize(output);
+        tag.merge(output.buildResult());
     }
 
-    public void loadNode(CompoundTag tag) {
+    public void loadNode(CompoundTag tag, HolderLookup.Provider registries) {
         this.retainedNodeData = copyNodeData(tag);
         if (this.nodeState == NodeState.DESTROYED) {
             this.mainNode = createManagedNode();
             this.nodeState = NodeState.NEW;
-        } else {
-            this.mainNode.loadFromNBT(tag);
         }
+        this.mainNode.deserialize(MeStorageTags.input(registries, this.retainedNodeData));
     }
 
     private void retainNodeData() {
@@ -231,23 +231,26 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
             // Never created (destroyed before its first tick): keep what was loaded.
             return;
         }
-        CompoundTag tag = new CompoundTag();
-        this.mainNode.saveToNBT(tag);
-        this.retainedNodeData = copyNodeData(tag);
+        var level = this.ownerTile.getLevel();
+        if (level == null) return;
+        var output = MeStorageTags.output(level.registryAccess());
+        this.mainNode.serialize(output);
+        this.retainedNodeData = output.buildResult();
     }
 
     private static CompoundTag copyNodeData(CompoundTag source) {
         CompoundTag result = new CompoundTag();
         if (source.contains(TAG_NODE)) {
-            result.put(TAG_NODE, source.getCompound(TAG_NODE).copy());
+            result.put(TAG_NODE, source.getCompoundOrEmpty(TAG_NODE).copy());
         }
         return result;
     }
 
     private CompoundTag providerState(HolderLookup.Provider registries) {
         if (provider == null) return retainedProviderData;
-        CompoundTag state = new CompoundTag();
-        provider.writeToNBT(state, registries);
+        var output = MeStorageTags.output(registries);
+        provider.writeToNBT(output);
+        CompoundTag state = output.buildResult();
         // The machine persists its own slots, including slots hidden by a page-count change.
         state.remove("patterns");
         return state;
@@ -260,19 +263,18 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
     }
 
     void loadProvider(CompoundTag tag, HolderLookup.Provider registries) {
-        retainedProviderData = tag.contains(PROVIDER_STATE) ? tag.getCompound(PROVIDER_STATE).copy() : null;
+        retainedProviderData = tag.contains(PROVIDER_STATE) ? tag.getCompoundOrEmpty(PROVIDER_STATE).copy() : null;
         if (provider != null) {
             // AE2 appends restored send-list entries. Loading a live machine must replace them.
             provider.clearContent();
-            if (retainedProviderData != null) provider.readFromNBT(retainedProviderData, registries);
+            if (retainedProviderData != null) provider.readFromNBT(MeStorageTags.input(registries, retainedProviderData));
             retainedProviderData = null;
         }
     }
 
     int providerPriority(int fallback) {
         if (provider != null) return provider.getPriority();
-        return retainedProviderData != null && retainedProviderData.contains("priority")
-                ? retainedProviderData.getInt("priority") : fallback;
+        return retainedProviderData == null ? fallback : retainedProviderData.getIntOr("priority", fallback);
     }
 
     boolean hasPendingInputs() {
@@ -290,8 +292,8 @@ public class MeAeNodeLifecycle<O extends MePatternIoOwner> {
 
     boolean hasProviderWork() {
         if (provider != null) return ((PatternProviderWorkAccessor) provider).mekenergistics$hasWork();
-        return retainedProviderData != null && (!retainedProviderData.getList("sendList", Tag.TAG_COMPOUND).isEmpty()
-                || !retainedProviderData.getList("returnInv", Tag.TAG_COMPOUND).isEmpty());
+        return retainedProviderData != null && (!retainedProviderData.getListOrEmpty("sendList").isEmpty()
+                || !retainedProviderData.getListOrEmpty("returnInv").isEmpty());
     }
 
     boolean processProviderWork() {

@@ -16,9 +16,8 @@ import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwnerSupport;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeType;
 import java.util.List;
 import mekanism.api.IContentsListener;
-import mekanism.api.recipes.ItemStackToItemStackRecipe;
-import mekanism.api.recipes.cache.CachedRecipe;
-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+import mekanism.api.inventory.IInventorySlot;
+import mekanism.common.capabilities.holder.container.IContainerHolder;
 import mekanism.common.inventory.container.sync.SyncableBoolean;
 import mekanism.common.tile.prefab.TileEntityElectricMachine;
 import net.minecraft.server.level.ServerLevel;
@@ -36,7 +35,7 @@ public abstract class TileEntityElectricMachineMeUpgradeMixin implements MeUpgra
     @Unique
     private MeRecipeMachineAeSupport<?> mekenergistics$aeSupport;
     @Unique
-    private AeOutputMode mekenergistics$aeOutputMode = AeOutputMode.BOTH;
+    private AeOutputMode mekenergistics$aeOutputMode = AeOutputMode.ITEMS;
     @Unique
     private MeUpgradeRuntimeState mekenergistics$runtimeState;
     @Unique
@@ -57,10 +56,7 @@ public abstract class TileEntityElectricMachineMeUpgradeMixin implements MeUpgra
                     () -> mekenergistics$support().canRemovePatternProvider(),
                     () -> mekenergistics$support().canRemoveInterfaceUpgrade(),
                     this::mekenergistics$onMeUpgradeStateChanged,
-                    () -> {
-                        TileEntityElectricMachine tile = (TileEntityElectricMachine) (Object) this;
-                        return tile.supportsUpgrades() ? tile.getComponent() : null;
-                    });
+                    (TileEntityElectricMachine<?, ?>) (Object) this);
         }
         return this.mekenergistics$upgradeOwner;
     }
@@ -171,21 +167,10 @@ public abstract class TileEntityElectricMachineMeUpgradeMixin implements MeUpgra
     @Inject(method = "getInitialInventory", at = @At("RETURN"), cancellable = true)
     private void mekenergistics$addPatternSlots(IContentsListener listener,
           IContentsListener recipeCacheListener, IContentsListener recipeCacheUnpauseListener,
-          CallbackInfoReturnable<@NotNull IInventorySlotHolder> cir) {
+          CallbackInfoReturnable<@NotNull IContainerHolder<IInventorySlot>> cir) {
         mekenergistics$runtimeState().setRecipeCacheListener(recipeCacheListener);
         if (isMeUpgradeTarget()) {
             cir.setReturnValue(mekenergistics$support().withPatternSlots(cir.getReturnValue()));
-        }
-    }
-
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/ItemStackToItemStackRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;",
-            at = @At("RETURN"), cancellable = true)
-    private void mekenergistics$wrapRecipeEnergy(ItemStackToItemStackRecipe recipe, int cacheIndex,
-          CallbackInfoReturnable<CachedRecipe<ItemStackToItemStackRecipe>> cir) {
-        if (isMeUpgradeTarget()) {
-            TileEntityElectricMachine tile = (TileEntityElectricMachine) (Object) this;
-            cir.setReturnValue(mekenergistics$support().wrapRecipeEnergy(
-                    tile.getEnergyContainer(), cir.getReturnValue()));
         }
     }
 

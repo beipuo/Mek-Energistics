@@ -1,8 +1,10 @@
 package com.beipuo.mekenergistics.compat.jade;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.resources.Identifier;
 import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.IComponentProvider;
 import snownee.jade.api.ITooltip;
@@ -12,7 +14,7 @@ public class MeAeStatusComponentProvider implements IComponentProvider<BlockAcce
     static final MeAeStatusComponentProvider INSTANCE = new MeAeStatusComponentProvider();
 
     @Override
-    public ResourceLocation getUid() {
+    public Identifier getUid() {
         return MekEnergisticsJadePlugin.AE_STATUS;
     }
 
@@ -21,7 +23,7 @@ public class MeAeStatusComponentProvider implements IComponentProvider<BlockAcce
         if (!config.get(MekEnergisticsJadePlugin.AE_STATUS) || !accessor.getServerData().contains(MeAeStatusDataProvider.TAG_AE_STATE)) {
             return;
         }
-        int stateId = accessor.getServerData().getByte(MeAeStatusDataProvider.TAG_AE_STATE);
+        int stateId = accessor.getServerData().getByteOr(MeAeStatusDataProvider.TAG_AE_STATE, (byte) -1);
         MeAeStatusDataProvider.AeState[] states = MeAeStatusDataProvider.AeState.values();
         MeAeStatusDataProvider.AeState state = stateId >= 0 && stateId < states.length ? states[stateId] : MeAeStatusDataProvider.AeState.OFFLINE;
         // All four states use this mod's own strings. Three of them previously borrowed AE2's The
@@ -38,13 +40,9 @@ public class MeAeStatusComponentProvider implements IComponentProvider<BlockAcce
             case OFFLINE -> Component.translatable("tooltip.mekenergistics.ae_status.offline")
                     .withStyle(ChatFormatting.DARK_GRAY);
         });
-        if (accessor.getServerData().contains(MeAeStatusDataProvider.TAG_AUTOMATION)) {
-            Component status = Component.Serializer.fromJson(
-                    accessor.getServerData().getString(MeAeStatusDataProvider.TAG_AUTOMATION), accessor.getLevel().registryAccess());
-            if (status != null) {
-                // The window colors are too dark for Jade's dark background.
-                tooltip.add(status.copy().withStyle(ChatFormatting.GRAY));
-            }
-        }
+        // The window colors are too dark for Jade's dark background.
+        accessor.getServerData().read(MeAeStatusDataProvider.TAG_AUTOMATION, ComponentSerialization.CODEC,
+                accessor.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE))
+                .ifPresent(status -> tooltip.add(status.copy().withStyle(ChatFormatting.GRAY)));
     }
 }

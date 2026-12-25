@@ -5,18 +5,28 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import mekanism.api.inventory.IInventorySlot;
-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+import mekanism.common.capabilities.holder.container.IContainerHolder;
 import net.minecraft.core.Direction;
 
 /** Appends the AE pattern slots to a machine's own Mekanism inventory. */
 final class PatternSlotHolder implements MePatternSlotInventoryHolder {
-    private final IInventorySlotHolder original;
+    private final IContainerHolder<IInventorySlot> original;
     private final List<? extends IInventorySlot> patternSlots;
 
-    PatternSlotHolder(IInventorySlotHolder original,
+    PatternSlotHolder(IContainerHolder<IInventorySlot> original,
             List<? extends IInventorySlot> patternSlots) {
         this.original = original;
         this.patternSlots = patternSlots;
+    }
+
+    @Override
+    public boolean canInsert(Direction side) {
+        return this.original.canInsert(side);
+    }
+
+    @Override
+    public boolean canExtract(Direction side) {
+        return this.original.canExtract(side);
     }
 
     /*
@@ -30,8 +40,8 @@ final class PatternSlotHolder implements MePatternSlotInventoryHolder {
     private CombinedSlots unsided;
 
     @Override
-    public List<IInventorySlot> getInventorySlots(Direction side) {
-        List<? extends IInventorySlot> source = this.original.getInventorySlots(side);
+    public List<IInventorySlot> getContainers(Direction side) {
+        List<? extends IInventorySlot> source = this.original.getContainers(side);
         CombinedSlots cached = side == null ? this.unsided : this.bySide.get(side);
         if (cached != null && cached.matches(source)) {
             return cached.combined();

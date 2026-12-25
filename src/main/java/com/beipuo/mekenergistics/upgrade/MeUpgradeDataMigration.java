@@ -3,7 +3,6 @@ package com.beipuo.mekenergistics.upgrade;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -47,16 +46,16 @@ public final class MeUpgradeDataMigration {
         boolean migrated = false;
         if (source != null) {
             migrated = true;
-            for (String key : source.getAllKeys()) {
+            for (String key : source.keySet()) {
                 if (key.equals(MeUpgradeType.PATTERN_PROVIDER.getSerializedName())
                         || key.equals(MeUpgradeType.PASSIVE_CRAFTING.getSerializedName())) {
-                    int value = source.getInt(key);
+                    int value = source.getIntOr(key, 0);
                     MeUpgradeType type = MeUpgradeType.bySerializedName(key);
                     if (value > 0) {
                         counts.put(type, Math.min(value, type.getMaxCount()));
                     }
                 } else {
-                    int value = source.getInt(key);
+                    int value = source.getIntOr(key, 0);
                     if (value != 0) {
                         preserved.put(key, value);
                     }
@@ -100,12 +99,12 @@ public final class MeUpgradeDataMigration {
         if (tag == null) {
             return result;
         }
-        for (String key : tag.getAllKeys()) {
+        for (String key : tag.keySet()) {
             if (includeCanonical && key.equals(MeUpgradePersistence.TAG_ME_UPGRADES)) {
                 continue;
             }
             if (key.equals(LEGACY_ROOT_TAG) || key.equals(EMPOWERED_TAG) || key.equals(ANCIENT_TAG)) {
-                CompoundTag copy = tag.getCompound(key).copy();
+                CompoundTag copy = tag.getCompoundOrEmpty(key).copy();
                 copy.remove(MeUpgradeType.PATTERN_PROVIDER.getSerializedName());
                 copy.remove(MeUpgradeType.PASSIVE_CRAFTING.getSerializedName());
                 result.put(key, copy);
@@ -118,7 +117,7 @@ public final class MeUpgradeDataMigration {
 
     @Nullable
     private static CompoundTag readCompound(CompoundTag tag, String key) {
-        return tag.contains(key, Tag.TAG_COMPOUND) ? tag.getCompound(key) : null;
+        return tag.getCompound(key).orElse(null);
     }
 
     /** Result of a migration pass. */

@@ -5,7 +5,6 @@ import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.blockentity.support.AbstractMeAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.MeRecipeMachineAeSupport;
 import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
-import com.beipuo.mekenergistics.blockentity.support.io.MeInfusionModePolicy;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeMachineProfile;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeContainer;
@@ -17,13 +16,8 @@ import com.beipuo.mekenergistics.upgrade.MekanismRecipeUpgradeProfiles;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeRuntimeState;
 import java.util.List;
 import mekanism.api.IContentsListener;
-import mekanism.api.recipes.CombinerRecipe;
-import mekanism.api.recipes.ItemStackChemicalToItemStackRecipe;
-import mekanism.api.recipes.MekanismRecipe;
-import mekanism.api.recipes.SawmillRecipe;
-import mekanism.api.recipes.cache.CachedRecipe;
-import mekanism.common.capabilities.energy.MachineEnergyContainer;
-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+import mekanism.api.inventory.IInventorySlot;
+import mekanism.common.capabilities.holder.container.IContainerHolder;
 import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.inventory.container.sync.SyncableBoolean;
 import mekanism.common.tile.base.TileEntityMekanism;
@@ -71,7 +65,7 @@ public abstract class TileEntityRecipeMachineMeUpgradeMixin implements MeUpgrade
                     () -> mekenergistics$support().canRemovePatternProvider(),
                     () -> mekenergistics$support().canRemoveInterfaceUpgrade(),
                     this::mekenergistics$onMeUpgradeStateChanged,
-                    () -> mekenergistics$tile().supportsUpgrades() ? mekenergistics$tile().getComponent() : null);
+                    mekenergistics$tile());
         }
         return this.mekenergistics$upgradeOwner;
     }
@@ -97,11 +91,6 @@ public abstract class TileEntityRecipeMachineMeUpgradeMixin implements MeUpgrade
         tile.setChanged();
         mekenergistics$invalidateCapabilities();
         getRecipeAeSupport().onUpgradesChanged();
-    }
-
-    @Unique
-    private AeOutputMode mekenergistics$defaultOutputMode() {
-        return mekenergistics$tile() instanceof TileEntityMetallurgicInfuser ? AeOutputMode.ITEMS : AeOutputMode.BOTH;
     }
 
     /** Memoized upgrade profile; deliberately no initializer (see MeUpgradeProfileCache). */
@@ -164,7 +153,7 @@ public abstract class TileEntityRecipeMachineMeUpgradeMixin implements MeUpgrade
 
     @Override
     public AeOutputMode getAeOutputMode() {
-        return this.mekenergistics$aeOutputMode == null ? mekenergistics$defaultOutputMode() : this.mekenergistics$aeOutputMode;
+        return this.mekenergistics$aeOutputMode == null ? AeOutputMode.ITEMS : this.mekenergistics$aeOutputMode;
     }
 
     @Override
@@ -177,49 +166,11 @@ public abstract class TileEntityRecipeMachineMeUpgradeMixin implements MeUpgrade
     @Inject(method = "getInitialInventory", at = @At("RETURN"), cancellable = true)
     private void mekenergistics$addPatternSlots(IContentsListener listener, IContentsListener recipeCacheListener,
             IContentsListener recipeCacheUnpauseListener,
-            CallbackInfoReturnable<@NotNull IInventorySlotHolder> cir) {
+            CallbackInfoReturnable<@NotNull IContainerHolder<IInventorySlot>> cir) {
         mekenergistics$runtimeState().setRecipeCacheListener(recipeCacheListener);
         if (isMeUpgradeTarget()) {
             cir.setReturnValue(mekenergistics$support().withPatternSlots(cir.getReturnValue()));
         }
-    }
-
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/ItemStackChemicalToItemStackRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;",
-            at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapChemicalRecipe(ItemStackChemicalToItemStackRecipe recipe, int cacheIndex,
-            CallbackInfoReturnable<CachedRecipe<ItemStackChemicalToItemStackRecipe>> cir) {
-        mekenergistics$wrapEnergy(cir);
-    }
-
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/CombinerRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;",
-            at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapCombinerRecipe(CombinerRecipe recipe, int cacheIndex,
-            CallbackInfoReturnable<CachedRecipe<CombinerRecipe>> cir) {
-        mekenergistics$wrapEnergy(cir);
-    }
-
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/SawmillRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;",
-            at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapSawmillRecipe(SawmillRecipe recipe, int cacheIndex,
-            CallbackInfoReturnable<CachedRecipe<SawmillRecipe>> cir) {
-        mekenergistics$wrapEnergy(cir);
-    }
-
-    @Unique
-    private <RECIPE extends MekanismRecipe<?>> void mekenergistics$wrapEnergy(
-            CallbackInfoReturnable<CachedRecipe<RECIPE>> cir) {
-        if (isMeUpgradeTarget()) {
-            cir.setReturnValue(mekenergistics$support().wrapRecipeEnergy(mekenergistics$energyContainer(), cir.getReturnValue()));
-        }
-    }
-
-    @Unique
-    private MachineEnergyContainer<?> mekenergistics$energyContainer() {
-        Object tile = this;
-        if (tile instanceof TileEntityAdvancedElectricMachine advanced) return advanced.getEnergyContainer();
-        if (tile instanceof TileEntityCombiner combiner) return combiner.getEnergyContainer();
-        if (tile instanceof TileEntityPrecisionSawmill sawmill) return sawmill.getEnergyContainer();
-        return ((TileEntityMetallurgicInfuser) tile).getEnergyContainer();
     }
 
     @Inject(method = "onUpdateServer", at = @At("RETURN"), cancellable = true)
@@ -241,10 +192,7 @@ public abstract class TileEntityRecipeMachineMeUpgradeMixin implements MeUpgrade
             case NONE -> { }
         }
         if (active) {
-            AeOutputMode outputMode = mekenergistics$tile() instanceof TileEntityMetallurgicInfuser
-                    ? MeInfusionModePolicy.effectiveOutputMode(getAeOutputMode())
-                    : getAeOutputMode();
-            cir.setReturnValue(mekenergistics$support().processPatternIo(outputMode, cir.getReturnValue()));
+            cir.setReturnValue(mekenergistics$support().processPatternIo(getAeOutputMode(), cir.getReturnValue()));
         }
     }
 
@@ -300,7 +248,7 @@ public abstract class TileEntityRecipeMachineMeUpgradeMixin implements MeUpgrade
             getMeUpgradeContainer().setData(MeUpgradeDataMigration.migrate(tag).data());
             getMeUpgradeContainer().migrateToNativeComponent();
             AeOutputMode loaded = mekenergistics$support().loadAeState(tag, registries);
-            this.mekenergistics$aeOutputMode = tag.contains("AeOutputMode") ? loaded : mekenergistics$defaultOutputMode();
+            this.mekenergistics$aeOutputMode = tag.contains("AeOutputMode") ? loaded : AeOutputMode.ITEMS;
         }
     }
 }

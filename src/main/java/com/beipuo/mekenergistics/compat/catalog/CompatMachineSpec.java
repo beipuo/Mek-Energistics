@@ -2,13 +2,13 @@ package com.beipuo.mekenergistics.compat.catalog;
 
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
 import java.util.Set;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 public record CompatMachineSpec(
         CompatMod provider,
         MeMekanismMachine machine,
-        ResourceLocation sourceBlockId,
+        Identifier sourceBlockId,
         CompatMachineKind kind,
         @Nullable String tierId,
         String machineTypeId,

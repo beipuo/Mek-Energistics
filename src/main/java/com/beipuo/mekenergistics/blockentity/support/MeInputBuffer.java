@@ -10,11 +10,9 @@ import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
 import com.beipuo.mekenergistics.blockentity.support.io.MePatternInputRouter;
 import java.util.Arrays;
 import java.util.Set;
-import me.ramidzkh.mekae2.ae2.MekanismKey;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 
 /** Owns only paid, complete crafts. Never draws additional stock from the network. */
 final class MeInputBuffer {
@@ -37,21 +35,20 @@ final class MeInputBuffer {
     // One shared limit per resource type. Divide first so oversized batches cannot overflow.
     private static boolean fits(GenericStack[] stacks, long count) {
         if (count <= 0 || count > CAPACITY || stacks.length == 0) return false;
-        long items = CAPACITY / count, fluids = items, chemicals = items;
+        long items = CAPACITY / count, fluids = items;
         for (var stack : stacks) {
             if (stack == null || stack.amount() <= 0) return false;
             if (stack.what() instanceof AEItemKey) items -= stack.amount();
             else if (stack.what() instanceof AEFluidKey) fluids -= stack.amount();
-            else if (stack.what() instanceof MekanismKey) chemicals -= stack.amount();
             else return false;
-            if (items < 0 || fluids < 0 || chemicals < 0) return false;
+            if (items < 0 || fluids < 0) return false;
         }
         return true;
     }
 
     long space(AEKey key) {
         if (unreadable != null) return 0;
-        if (!(key instanceof AEItemKey || key instanceof AEFluidKey || key instanceof MekanismKey)) return 0;
+        if (!(key instanceof AEItemKey || key instanceof AEFluidKey)) return 0;
         long free = CAPACITY;
         if (copies > 0) {
             if (!contains(Set.of(key))) return 0;
@@ -135,10 +132,10 @@ final class MeInputBuffer {
         if (unreadable != null) { tag.put(TAG, unreadable.copy()); return; }
         if (copies == 0) { tag.remove(TAG); return; }
         var data = new CompoundTag();
-        data.put("Pattern", GenericStack.writeTag(registries, new GenericStack(definition, 1)));
+        data.put("Pattern", MeStorageTags.writeStack(registries, new GenericStack(definition, 1)));
         data.putLong("Copies", copies);
         var inputs = new ListTag();
-        for (var stack : unit) inputs.add(GenericStack.writeTag(registries, stack));
+        for (var stack : unit) inputs.add(MeStorageTags.writeStack(registries, stack));
         data.put("Inputs", inputs);
         tag.put(TAG, data);
     }
@@ -146,14 +143,14 @@ final class MeInputBuffer {
     void load(CompoundTag tag, HolderLookup.Provider registries) {
         reset();
         if (!tag.contains(TAG)) return;
-        var data = tag.getCompound(TAG);
+        var data = tag.getCompoundOrEmpty(TAG);
         try {
-            var inputs = data.getList("Inputs", Tag.TAG_COMPOUND);
-            long count = data.getLong("Copies");
-            definition = GenericStack.readTag(registries, data.getCompound("Pattern")).what();
+            var inputs = data.getListOrEmpty("Inputs");
+            long count = data.getLongOr("Copies", 0L);
+            definition = MeStorageTags.readStack(registries, data.getCompoundOrEmpty("Pattern")).what();
             unit = new GenericStack[inputs.size()];
             for (int i = 0; i < unit.length; i++) {
-                unit[i] = GenericStack.readTag(registries, inputs.getCompound(i));
+                unit[i] = MeStorageTags.readStack(registries, inputs.getCompoundOrEmpty(i));
             }
             if (!fits(unit, count)) throw new IllegalArgumentException();
             copies = count;

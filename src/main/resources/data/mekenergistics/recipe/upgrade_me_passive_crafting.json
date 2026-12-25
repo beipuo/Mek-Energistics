@@ -2,15 +2,9 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "A": {
-      "item": "ae2:quartz_vibrant_glass"
-    },
-    "B": {
-      "item": "mekanism:alloy_infused"
-    },
-    "C": {
-      "item": "ae2:logic_processor"
-    }
+    "A": "ae2:quartz_vibrant_glass",
+    "B": "mekanism:alloy_infused",
+    "C": "ae2:logic_processor"
   },
   "pattern": [
     " A ",
@@ -18,7 +12,9 @@
     " A "
   ],
   "result": {
-    "count": 1,
-    "id": "mekenergistics:upgrade_me_passive_crafting"
+    "components": {
+      "mekanism:upgrade_type": "mekenergistics:me_passive_crafting"
+    },
+    "id": "mekanism:upgrade"
   }
 }

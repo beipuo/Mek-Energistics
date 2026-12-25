@@ -6,25 +6,24 @@ import appeng.api.stacks.AEKey;
 import appeng.api.stacks.AEKeyType;
 import appeng.api.stacks.GenericStack;
 import appeng.util.ConfigInventory;
+import com.beipuo.mekenergistics.blockentity.support.MeStorageTags;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import me.ramidzkh.mekae2.ae2.MekanismKey;
-import me.ramidzkh.mekae2.ae2.MekanismKeyType;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Virtual nine-slot configuration for the ME supply interface upgrade. Each column holds an item,
- * fluid or chemical key and the amount that should be stocked in the matching interface inventory slot.
+ * Virtual nine-slot configuration for the ME supply interface upgrade. Each column holds an item
+ * or fluid key and the amount that should be stocked in the matching interface inventory slot.
  */
 public final class MeInterfaceConfig {
     public static final int SLOT_COUNT = 9;
     private static final String TAG_CONFIG = "MeInterfaceConfig";
 
     static final Set<AEKeyType> SUPPORTED_TYPES =
-            Set.of(AEKeyType.items(), AEKeyType.fluids(), MekanismKeyType.TYPE);
+            Set.of(AEKeyType.items(), AEKeyType.fluids());
 
     private final ConfigInventory inventory;
 
@@ -67,7 +66,7 @@ public final class MeInterfaceConfig {
     }
 
     private static boolean isSupported(@Nullable AEKey key) {
-        return key instanceof AEItemKey || key instanceof AEFluidKey || key instanceof MekanismKey;
+        return key instanceof AEItemKey || key instanceof AEFluidKey;
     }
 
     /** Everything that is marked in any slot. */
@@ -95,14 +94,17 @@ public final class MeInterfaceConfig {
     }
 
     public void save(CompoundTag tag, HolderLookup.Provider registries) {
-        this.inventory.writeToChildTag(tag, TAG_CONFIG, registries);
+        var output = MeStorageTags.output(registries);
+        this.inventory.writeToChildTag(output, TAG_CONFIG);
+        tag.remove(TAG_CONFIG);
+        tag.merge(output.buildResult());
     }
 
     public void load(CompoundTag tag, HolderLookup.Provider registries) {
         if (tag.contains(TAG_CONFIG)) {
             // ConfigInventory reads only as many entries as it owns. This preserves the first nine
             // columns from the short-lived 36-slot format without needing a separate data fixer.
-            this.inventory.readFromChildTag(tag, TAG_CONFIG, registries);
+            this.inventory.readFromChildTag(MeStorageTags.input(registries, tag), TAG_CONFIG);
         }
     }
 }

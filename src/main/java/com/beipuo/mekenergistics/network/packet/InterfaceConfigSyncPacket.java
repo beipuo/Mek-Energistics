@@ -1,7 +1,9 @@
 package com.beipuo.mekenergistics.network.packet;
 
-import com.beipuo.mekenergistics.MekEnergistics;
 import appeng.api.stacks.GenericStack;
+import com.beipuo.mekenergistics.MekEnergistics;
+import com.beipuo.mekenergistics.upgrade.MeInterfaceConfig;
+import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -10,15 +12,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.minecraft.resources.Identifier;
 
 /** Server-to-client snapshot of one machine's ME output interface config. */
 public record InterfaceConfigSyncPacket(BlockPos pos, List<GenericStack> config, List<GenericStack> inventory,
         boolean autoCrafting, Component status)
         implements CustomPacketPayload {
     public static final Type<InterfaceConfigSyncPacket> TYPE = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(MekEnergistics.MODID, "interface_config_sync"));
+            Identifier.fromNamespaceAndPath(MekEnergistics.MODID, "interface_config_sync"));
     public static final StreamCodec<RegistryFriendlyByteBuf, InterfaceConfigSyncPacket> STREAM_CODEC =
             StreamCodec.<RegistryFriendlyByteBuf, InterfaceConfigSyncPacket>of(
                     InterfaceConfigSyncPacket::write, InterfaceConfigSyncPacket::read);
@@ -39,28 +40,20 @@ public record InterfaceConfigSyncPacket(BlockPos pos, List<GenericStack> config,
 
     private static InterfaceConfigSyncPacket read(RegistryFriendlyByteBuf buffer) {
         BlockPos pos = buffer.readBlockPos();
-        int size = buffer.readVarInt();
-        List<GenericStack> config = new ArrayList<>(size);
-        for (int i = 0; i < size; i++) {
-            config.add(GenericStack.readBuffer(buffer));
-        }
-        int inventorySize = buffer.readVarInt();
-        List<GenericStack> inventory = new ArrayList<>(inventorySize);
-        for (int i = 0; i < inventorySize; i++) {
-            inventory.add(GenericStack.readBuffer(buffer));
-        }
-        return new InterfaceConfigSyncPacket(pos, config, inventory,
+        return new InterfaceConfigSyncPacket(pos, readSlots(buffer), readSlots(buffer),
                 buffer.readBoolean(), ComponentSerialization.TRUSTED_STREAM_CODEC.decode(buffer));
     }
 
-    public static void handle(InterfaceConfigSyncPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> ClientHandler.handle(packet, context));
-    }
-
-    private static final class ClientHandler {
-        private static void handle(InterfaceConfigSyncPacket packet, IPayloadContext context) {
-            com.beipuo.mekenergistics.client.overlay.MeInterfaceWindowOverlay.handleConfigSync(packet, context);
+    private static List<GenericStack> readSlots(RegistryFriendlyByteBuf buffer) {
+        int size = buffer.readVarInt();
+        if (size < 0 || size > MeInterfaceConfig.SLOT_COUNT) {
+            throw new DecoderException("Invalid ME interface slot count " + size);
         }
+        List<GenericStack> slots = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            slots.add(GenericStack.readBuffer(buffer));
+        }
+        return slots;
     }
 
     @Override

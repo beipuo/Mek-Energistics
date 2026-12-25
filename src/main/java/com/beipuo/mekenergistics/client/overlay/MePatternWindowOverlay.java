@@ -1,13 +1,8 @@
 package com.beipuo.mekenergistics.client.overlay;
 
-import com.beipuo.mekenergistics.network.packet.AutomationStatusPacket;
-import com.beipuo.mekenergistics.network.packet.RequestAutomationStatusPacket;
-import com.beipuo.mekenergistics.network.packet.SetPassiveReservePacket;
-import com.beipuo.mekenergistics.network.packet.SetPassiveStockTargetPacket;
-import com.beipuo.mekenergistics.upgrade.MePassiveCraftingSettings;
-import appeng.api.client.AEKeyRendering;
 import appeng.api.stacks.AmountFormat;
 import appeng.api.stacks.GenericStack;
+import appeng.client.api.AEKeyRendering;
 import appeng.client.gui.me.common.StackSizeRenderer;
 import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.blockentity.api.AeOutputMode;
@@ -15,28 +10,31 @@ import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.blockentity.support.MePatternDecodeHelper;
 import com.beipuo.mekenergistics.config.MekEnergisticsConfig;
+import com.beipuo.mekenergistics.network.packet.AutomationStatusPacket;
+import com.beipuo.mekenergistics.network.packet.RequestAutomationStatusPacket;
 import com.beipuo.mekenergistics.network.packet.SetAeOutputModePacket;
-import com.beipuo.mekenergistics.network.packet.SetPatternTerminalNamePacket;
 import com.beipuo.mekenergistics.network.packet.SetPassiveCraftingSettingsPacket;
+import com.beipuo.mekenergistics.network.packet.SetPassiveReservePacket;
+import com.beipuo.mekenergistics.network.packet.SetPassiveStockTargetPacket;
+import com.beipuo.mekenergistics.network.packet.SetPatternTerminalNamePacket;
 import com.beipuo.mekenergistics.network.packet.SetTerminalVisibilityPacket;
+import com.beipuo.mekenergistics.upgrade.MePassiveCraftingSettings;
 import com.beipuo.mekenergistics.upgrade.MePassiveOrder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import mekanism.client.SpecialColors;
 import mekanism.client.gui.GuiMekanism;
 import mekanism.client.gui.IGuiWrapper;
-import mekanism.client.gui.GuiUtils;
 import mekanism.client.gui.element.button.MekanismButton;
-import mekanism.client.gui.element.button.MekanismImageButton;
 import mekanism.client.gui.element.slot.GuiVirtualSlot;
 import mekanism.client.gui.element.slot.SlotType;
+import mekanism.client.gui.element.slot.VirtualSlotWidget;
 import mekanism.client.gui.element.text.GuiTextField;
 import mekanism.client.gui.element.window.GuiWindow;
 import mekanism.client.render.IFancyFontRenderer.TextAlignment;
-import mekanism.client.render.MekanismRenderer;
+import mekanism.common.Mekanism;
 import mekanism.common.inventory.container.IGUIWindow;
 import mekanism.common.inventory.container.SelectedWindowData;
 import mekanism.common.inventory.container.slot.InventoryContainerSlot;
@@ -45,24 +43,21 @@ import mekanism.common.inventory.container.slot.VirtualInventoryContainerSlot;
 import mekanism.common.inventory.container.tile.MekanismTileContainer;
 import mekanism.common.inventory.slot.BasicInventorySlot;
 import mekanism.common.lib.transmitter.TransmissionType;
-import mekanism.common.util.MekanismUtils;
-import mekanism.common.util.MekanismUtils.ResourceType;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.renderer.Rect2i;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.jetbrains.annotations.Nullable;
-import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = MekEnergistics.MODID, value = Dist.CLIENT)
 public final class MePatternWindowOverlay {
@@ -81,21 +76,14 @@ public final class MePatternWindowOverlay {
     private static final int STATUS_HEIGHT = 12;
     private static final Component RESERVE_LABEL = Component.translatable("gui.mekenergistics.me_patterns.passive.reserve.label");
     private static final Component RESERVE_TOOLTIP = Component.translatable("gui.mekenergistics.me_patterns.passive.reserve");
-    private static final int TAB_X = 0;
     private static final int TAB_Y = 62;
-    private static final int TAB_SIZE = 26;
-    private static final int INNER_SIZE = 18;
-    private static final int INNER_X_OFFSET = 3;
-    private static final int INNER_Y_OFFSET = 4;
-    private static final ResourceLocation HOLDER_RIGHT = MekanismUtils.getResource(ResourceType.GUI, "holder_right.png");
-    private static final ResourceLocation BUTTON = MekanismUtils.getResource(ResourceType.GUI, "button.png");
-    private static final ResourceLocation LEFT_BUTTON = MekanismUtils.getResource(ResourceType.GUI_BUTTON, "left.png");
-    private static final ResourceLocation RIGHT_BUTTON = MekanismUtils.getResource(ResourceType.GUI_BUTTON, "right.png");
-    private static final ResourceLocation CHECK_BUTTON = MekanismUtils.getResource(ResourceType.GUI_BUTTON, "checkmark.png");
-    private static final ResourceLocation PUBLIC_BUTTON = MekanismUtils.getResource(ResourceType.GUI_BUTTON, "public.png");
-    private static final ResourceLocation PRIVATE_BUTTON = MekanismUtils.getResource(ResourceType.GUI_BUTTON, "private.png");
-    private static final ResourceLocation PATTERN_BUTTON_ICON = ResourceLocation.fromNamespaceAndPath(MekEnergistics.MODID, "textures/gui/button/pattern_button.png");
-    private static final ResourceLocation EMPTY_PATTERN_ICON = ResourceLocation.fromNamespaceAndPath(MekEnergistics.MODID, "textures/gui/slot/pattern_empty.png");
+    private static final Identifier LEFT_BUTTON = Mekanism.rl("button/left");
+    private static final Identifier RIGHT_BUTTON = Mekanism.rl("button/right");
+    private static final Identifier CHECK_BUTTON = Mekanism.rl("button/checkmark");
+    private static final Identifier PUBLIC_BUTTON = Mekanism.rl("security/public");
+    private static final Identifier PRIVATE_BUTTON = Mekanism.rl("security/private");
+    private static final Identifier PATTERN_BUTTON_ICON = Identifier.fromNamespaceAndPath(MekEnergistics.MODID, "textures/gui/button/pattern_button.png");
+    private static final Identifier EMPTY_PATTERN_ICON = Identifier.fromNamespaceAndPath(MekEnergistics.MODID, "textures/gui/slot/pattern_empty.png");
     private static final int WINDOW_WIDTH = 178;
     private static final int WINDOW_HEIGHT = 118;
     private static final int NAME_FIELD_WIDTH = 24;
@@ -109,7 +97,7 @@ public final class MePatternWindowOverlay {
 
     /** Shows the server's status line in the matching open pattern window. */
     public static void handleStatus(AutomationStatusPacket packet) {
-        if (Minecraft.getInstance().screen instanceof GuiMekanism<?> gui) {
+        if (Minecraft.getInstance().gui.screen() instanceof GuiMekanism<?> gui) {
             for (GuiWindow window : gui.getWindows()) {
                 if (window instanceof MePatternWindow patternWindow
                         && patternWindow.target.container().getTileEntity().getBlockPos().equals(packet.pos())) {
@@ -123,8 +111,8 @@ public final class MePatternWindowOverlay {
 
     @SubscribeEvent
     public static void patternTooltip(net.neoforged.neoforge.event.entity.player.ItemTooltipEvent event) {
-        if (!(Minecraft.getInstance().screen instanceof GuiMekanism<?> gui)
-                || !(gui.getSlotUnderMouse() instanceof VirtualInventoryContainerSlot hovered)
+        if (!(Minecraft.getInstance().gui.screen() instanceof GuiMekanism<?> gui)
+                || !(gui.getRawHoveredSlot() instanceof VirtualInventoryContainerSlot hovered)
                 || !ItemStack.isSameItemSameComponents(hovered.getItem(), event.getItemStack())) return;
         for (GuiWindow window : gui.getWindows()) {
             if (!(window instanceof MePatternWindow patterns)) continue;
@@ -138,7 +126,7 @@ public final class MePatternWindowOverlay {
     }
 
     @SubscribeEvent
-    public static void render(ScreenEvent.Render.Post event) {
+    public static void render(ScreenEvent.Render.Foreground event) {
         // Runs every frame on every screen: only test whether this is a target here. Building the
         // full Target (records + a dozen lambdas) is deferred until the window is actually opened.
         GuiMekanism<?> targetGui = targetGui(event.getScreen());
@@ -148,23 +136,12 @@ public final class MePatternWindowOverlay {
             }
             return;
         }
-        ButtonBounds bounds = buttonBounds(targetGui);
-        GuiGraphics graphics = event.getGuiGraphics();
-        boolean patternWindowOpen = hasPatternWindow(targetGui);
-        MekanismRenderer.color(graphics, SpecialColors.TAB_UPGRADE);
-        GuiUtils.blitNineSlicedSized(graphics, HOLDER_RIGHT, bounds.tabX(), bounds.tabY(), TAB_SIZE, TAB_SIZE, 4, 26, 9, 0, 0, 26, 9);
-        MekanismRenderer.resetColor(graphics);
-        int buttonTextureY = patternWindowOpen || bounds.contains(event.getMouseX(), event.getMouseY()) ? 40 : 20;
-        GuiUtils.blitNineSlicedSized(graphics, BUTTON, bounds.buttonX(), bounds.buttonY(), INNER_SIZE, INNER_SIZE, 20, 4, 200, 20, 0, buttonTextureY, 200, 60);
-        drawPatternIcon(graphics, targetGui, bounds);
-        if (bounds.contains(event.getMouseX(), event.getMouseY())) {
-            graphics.renderTooltip(targetGui.font(), PATTERN_BUTTON_TOOLTIP, event.getMouseX(), event.getMouseY());
-        }
+        buttonBounds(targetGui).draw(event.getGuiGraphics(), hasPatternWindow(targetGui), PATTERN_BUTTON_ICON, PATTERN_BUTTON_TOOLTIP);
     }
 
     @SubscribeEvent
     public static void mouseClicked(ScreenEvent.MouseButtonPressed.Pre event) {
-        if (event.getButton() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (!event.getMouseButtonEvent().isLeftMouse()) {
             return;
         }
         GuiMekanism<?> targetGui = targetGui(event.getScreen());
@@ -209,8 +186,7 @@ public final class MePatternWindowOverlay {
     }
 
     public static Rect2i jeiButtonArea(GuiMekanism<?> gui) {
-        ButtonBounds bounds = buttonBounds(gui);
-        return new Rect2i(bounds.tabX(), bounds.tabY(), TAB_SIZE, TAB_SIZE);
+        return buttonBounds(gui).area();
     }
 
     private static Target findTarget(Screen screen) {
@@ -242,15 +218,11 @@ public final class MePatternWindowOverlay {
         if (hasPatternWindow(gui)) {
             return;
         }
-        gui.addWindow(new MePatternWindow(gui, (gui.getXSize() - WINDOW_WIDTH) / 2, 8, target));
+        gui.addWindow(new MePatternWindow(gui, (gui.getImageWidth() - WINDOW_WIDTH) / 2, 8, target));
     }
 
-    private static ButtonBounds buttonBounds(GuiMekanism<?> gui) {
-        return new ButtonBounds(gui.getGuiLeft() + gui.getXSize() + TAB_X, gui.getGuiTop() + TAB_Y);
-    }
-
-    private static void drawPatternIcon(GuiGraphics graphics, GuiMekanism<?> gui, ButtonBounds bounds) {
-        graphics.blit(PATTERN_BUTTON_ICON, bounds.buttonX() + 1, bounds.buttonY() + 1, 0, 0, 16, 16, 16, 16);
+    private static MeWindowTab buttonBounds(GuiMekanism<?> gui) {
+        return MeWindowTab.at(gui, TAB_Y);
     }
 
     private static boolean hasPatternWindow(GuiMekanism<?> gui) {
@@ -342,28 +314,6 @@ public final class MePatternWindowOverlay {
         }
     }
 
-    private record ButtonBounds(int x, int y) {
-        private int tabX() {
-            return this.x;
-        }
-
-        private int tabY() {
-            return this.y;
-        }
-
-        private int buttonX() {
-            return this.x + INNER_X_OFFSET;
-        }
-
-        private int buttonY() {
-            return this.y + INNER_Y_OFFSET;
-        }
-
-        private boolean contains(double mouseX, double mouseY) {
-            return mouseX >= buttonX() && mouseX < buttonX() + INNER_SIZE && mouseY >= buttonY() && mouseY < buttonY() + INNER_SIZE;
-        }
-    }
-
     private static final class MePatternWindow extends GuiWindow {
         private final Target target;
         private final List<PatternGuiVirtualSlot> slots = new ArrayList<>(SLOTS_PER_PAGE);
@@ -381,7 +331,6 @@ public final class MePatternWindowOverlay {
         private final MekanismButton returnButton;
         private long syncedReserve = Long.MIN_VALUE;
         private boolean reserveFocused;
-        private final MekanismImageButton terminalVisibilityButton;
         private int currentPage;
         private boolean nameEditorOpen;
         private String lastSavedName;
@@ -404,66 +353,62 @@ public final class MePatternWindowOverlay {
             for (int row = 0; row < SLOT_ROWS; row++) {
                 for (int column = 0; column < SLOT_COLUMNS; column++) {
                     int index = row * SLOT_COLUMNS + column;
-                    this.slots.add(addChild(new PatternGuiVirtualSlot(this, SlotType.NORMAL, gui, relativeX + 8 + column * 18, relativeY + 18 + row * 18,
+                    this.slots.add(addChild(new PatternGuiVirtualSlot(this, SlotType.NORMAL, gui, getRelativeX() + 8 + column * 18, getRelativeY() + 18 + row * 18,
                             getPatternContainerSlot(index))));
                 }
             }
             this.passiveCraftingEnabled = this.target.passiveCraftingAccess().isEnabled();
             this.visibleInTerminal = this.target.terminalVisibilityAccess().get();
-            this.terminalVisibilityButton = addChild(new MekanismImageButton(gui, relativeX + 18, relativeY + 4, 12, PUBLIC_BUTTON,
-                    (element, mouseX, mouseY) -> toggleTerminalVisibility()) {
-                @Override
-                protected ResourceLocation getResource() {
-                    return MePatternWindow.this.visibleInTerminal ? PUBLIC_BUTTON : PRIVATE_BUTTON;
-                }
-            });
-            updateTerminalVisibilityTooltip();
-            addChild(new MekanismImageButton(gui, relativeX + 158, relativeY + 4, 12, CHECK_BUTTON, (element, mouseX, mouseY) -> toggleNameEditor()))
-                    .setTooltip(Tooltip.create(RENAME_BUTTON_TOOLTIP));
+            addChild(MekanismButton.iconBuilder(gui, _ -> toggleTerminalVisibility())
+                    .squareBounds(getRelativeX() + 18, getRelativeY() + 4, 12)
+                    .toggleIcon(() -> this.visibleInTerminal, PRIVATE_BUTTON, PUBLIC_BUTTON)
+                    .toggleTooltip(() -> this.visibleInTerminal, TERMINAL_VISIBLE_TOOLTIP, TERMINAL_HIDDEN_TOOLTIP)
+                    .build());
+            addChild(MekanismButton.iconBuilder(gui, _ -> toggleNameEditor())
+                    .squareBounds(getRelativeX() + 158, getRelativeY() + 4, 12)
+                    .icon(CHECK_BUTTON).tooltip(RENAME_BUTTON_TOOLTIP).build());
             this.lastSavedName = this.target.nameAccess().get();
-            this.nameField = addChild(new GuiTextField(gui, this, relativeX + 132, relativeY + 4, NAME_FIELD_WIDTH, NAME_FIELD_HEIGHT));
+            this.nameField = addChild(new GuiTextField(gui, this, getRelativeX() + 132, getRelativeY() + 4, NAME_FIELD_WIDTH, NAME_FIELD_HEIGHT));
             this.nameField.setMaxLength(MeAeMachine.MAX_PATTERN_TERMINAL_NAME_LENGTH);
-            this.nameField.setEnterHandler(this::saveName);
+            this.nameField.setEnterHandler(_ -> saveName());
             this.nameField.setText(this.lastSavedName);
             setNameFieldVisible(false);
-            this.passiveIntervalField = addChild(new GuiTextField(gui, this, relativeX + 22, relativeY + 96, 21, NAME_FIELD_HEIGHT));
-            this.passiveMultiplierField = addChild(new GuiTextField(gui, this, relativeX + 45, relativeY + 96, 21, NAME_FIELD_HEIGHT));
+            this.passiveIntervalField = addChild(new GuiTextField(gui, this, getRelativeX() + 22, getRelativeY() + 96, 21, NAME_FIELD_HEIGHT));
+            this.passiveMultiplierField = addChild(new GuiTextField(gui, this, getRelativeX() + 45, getRelativeY() + 96, 21, NAME_FIELD_HEIGHT));
             this.passiveIntervalField.setTooltip(Tooltip.create(PASSIVE_INTERVAL_TOOLTIP));
             this.passiveIntervalField.setMaxLength(Integer.toString(MePassiveCraftingSettings.MAX_INTERVAL_TICKS).length());
             this.passiveMultiplierField.setMaxLength(Long.toString(MePassiveCraftingSettings.MAX_COPIES_PER_TICK).length());
-            this.passiveIntervalField.setEnterHandler(this::savePassiveCraftingSettings);
-            this.passiveMultiplierField.setEnterHandler(this::savePassiveCraftingSettings);
+            this.passiveIntervalField.setEnterHandler(_ -> savePassiveCraftingSettings());
+            this.passiveMultiplierField.setEnterHandler(_ -> savePassiveCraftingSettings());
             this.stockLowField = addAmountField(gui, 22, STOCK_ROW_Y, 60, STOCK_LOW_TOOLTIP, this::saveStockTarget);
             this.stockHighField = addAmountField(gui, 98, STOCK_ROW_Y, 60, STOCK_HIGH_TOOLTIP, this::saveStockTarget);
             this.reserveField = addAmountField(gui, 50, RESERVE_ROW_Y, 42, RESERVE_TOOLTIP, () -> saveReserve(currentOrder()));
-            this.orderButton = addChild(new OrderButton(gui, relativeX + 96, relativeY + RESERVE_ROW_Y, target,
+            this.orderButton = addChild(new OrderButton(gui, getRelativeX() + 96, getRelativeY() + RESERVE_ROW_Y, target,
                     () -> saveReserve(currentOrder().next())));
-            this.returnButton = addChild(new MekanismButton(gui, relativeX + 68, relativeY + 96, 46, 12,
-                    Component.translatable("gui.mekenergistics.me_patterns.return"), (element, mouseX, mouseY) -> {
-                        PacketDistributor.sendToServer(new RequestAutomationStatusPacket(
-                                target.container().getTileEntity().getBlockPos(), true));
-                        return true;
-                    }));
+            this.returnButton = addChild(MekanismButton.builder(gui, Component.translatable("gui.mekenergistics.me_patterns.return"),
+                    _ -> ClientPacketDistributor.sendToServer(new RequestAutomationStatusPacket(
+                            target.container().getTileEntity().getBlockPos(), true)))
+                    .bounds(getRelativeX() + 68, getRelativeY() + 96, 46, 12)
+                    .tooltip(Component.translatable("gui.mekenergistics.me_patterns.return.tooltip")).build());
             this.returnButton.active = false;
-            this.returnButton.setTooltip(Tooltip.create(Component.translatable("gui.mekenergistics.me_patterns.return.tooltip")));
             requestStatus();
             syncPassiveCraftingFields();
-            addChild(new MekanismImageButton(gui, relativeX + 8, relativeY + 96, 12, LEFT_BUTTON, (element, mouseX, mouseY) -> previousPage()));
-            addChild(new AeOutputButton(gui, relativeX + 116, relativeY + 96,
+            addChild(MekanismButton.iconBuilder(gui, _ -> previousPage())
+                    .squareBounds(getRelativeX() + 8, getRelativeY() + 96, 12).icon(LEFT_BUTTON).build());
+            addChild(new AeOutputButton(gui, getRelativeX() + 123, getRelativeY() + 96,
                     Component.translatable("gui.mekenergistics.me_patterns.ae_output.item.short"), TransmissionType.ITEM, target));
-            addChild(new AeOutputButton(gui, relativeX + 130, relativeY + 96,
-                    Component.translatable("gui.mekenergistics.me_patterns.ae_output.chemical.short"), TransmissionType.CHEMICAL, target));
-            addChild(new AeOutputButton(gui, relativeX + 144, relativeY + 96,
+            addChild(new AeOutputButton(gui, getRelativeX() + 137, getRelativeY() + 96,
                     Component.translatable("gui.mekenergistics.me_patterns.ae_output.fluid.short"), TransmissionType.FLUID, target));
-            addChild(new MekanismImageButton(gui, relativeX + width - 20, relativeY + 96, 12, RIGHT_BUTTON, (element, mouseX, mouseY) -> nextPage()));
+            addChild(MekanismButton.iconBuilder(gui, _ -> nextPage())
+                    .squareBounds(getRelativeRight() - 20, getRelativeY() + 96, 12).icon(RIGHT_BUTTON).build());
         }
 
         private GuiTextField addAmountField(IGuiWrapper gui, int x, int y, int width, Component tooltip, Runnable onEnter) {
-            GuiTextField field = addChild(new GuiTextField(gui, this, relativeX + x, relativeY + y, width, NAME_FIELD_HEIGHT));
+            GuiTextField field = addChild(new GuiTextField(gui, this, getRelativeX() + x, getRelativeY() + y, width, NAME_FIELD_HEIGHT));
             field.setTooltip(Tooltip.create(tooltip));
             field.setMaxLength(12);
             field.setInputValidator(value -> value >= '0' && value <= '9');
-            field.setEnterHandler(onEnter);
+            field.setEnterHandler(_ -> onEnter.run());
             return field;
         }
 
@@ -487,7 +432,7 @@ public final class MePatternWindowOverlay {
             long reserve = stockValue(this.reserveField);
             this.syncedReserve = reserve;
             this.target.passiveCraftingAccess().setReserve(reserve, order);
-            PacketDistributor.sendToServer(new SetPassiveReservePacket(
+            ClientPacketDistributor.sendToServer(new SetPassiveReservePacket(
                     this.target.container().getTileEntity().getBlockPos(), reserve, order.ordinal()));
             return true;
         }
@@ -498,7 +443,7 @@ public final class MePatternWindowOverlay {
         }
 
         private void requestStatus() {
-            PacketDistributor.sendToServer(new RequestAutomationStatusPacket(
+            ClientPacketDistributor.sendToServer(new RequestAutomationStatusPacket(
                     this.target.container().getTileEntity().getBlockPos(), false));
         }
 
@@ -522,22 +467,19 @@ public final class MePatternWindowOverlay {
             this.syncedStockLow = low;
             this.syncedStockHigh = high;
             this.target.passiveCraftingAccess().setStockTarget(low, high);
-            PacketDistributor.sendToServer(new SetPassiveStockTargetPacket(
+            ClientPacketDistributor.sendToServer(new SetPassiveStockTargetPacket(
                     this.target.container().getTileEntity().getBlockPos(), low, high));
             return true;
         }
 
         private void syncStockFields() {
-            this.reserveField.visible = this.passiveCraftingEnabled;
+            this.orderButton.setVisible(this.passiveCraftingEnabled);
             this.reserveField.setVisible(this.passiveCraftingEnabled);
-            this.orderButton.visible = this.passiveCraftingEnabled;
             if (this.passiveCraftingEnabled && !this.reserveField.isFocused()
                     && this.syncedReserve != this.target.passiveCraftingAccess().reserve()) {
                 this.syncedReserve = this.target.passiveCraftingAccess().reserve();
                 this.reserveField.setText(this.syncedReserve == 0 ? "" : Long.toString(this.syncedReserve));
             }
-            this.stockLowField.visible = this.passiveCraftingEnabled;
-            this.stockHighField.visible = this.passiveCraftingEnabled;
             this.stockLowField.setVisible(this.passiveCraftingEnabled);
             this.stockHighField.setVisible(this.passiveCraftingEnabled);
             // Both fields belong together: while one is edited the other keeps its unsaved text too.
@@ -570,7 +512,7 @@ public final class MePatternWindowOverlay {
             long saved = multiplier == this.target.passiveCraftingAccess().multiplier()
                     ? this.target.passiveCraftingAccess().savedMultiplier() : multiplier;
             this.target.passiveCraftingAccess().set(interval, saved);
-            PacketDistributor.sendToServer(new SetPassiveCraftingSettingsPacket(
+            ClientPacketDistributor.sendToServer(new SetPassiveCraftingSettingsPacket(
                     this.target.container().getTileEntity().getBlockPos(), interval, saved));
             return true;
         }
@@ -581,8 +523,6 @@ public final class MePatternWindowOverlay {
          * the player is typing is never overwritten by the next frame.
          */
         private void syncPassiveCraftingFields() {
-            this.passiveIntervalField.visible = this.passiveCraftingEnabled;
-            this.passiveMultiplierField.visible = this.passiveCraftingEnabled;
             this.passiveIntervalField.setVisible(this.passiveCraftingEnabled);
             this.passiveMultiplierField.setVisible(this.passiveCraftingEnabled);
             if (this.passiveCraftingEnabled) {
@@ -654,13 +594,8 @@ public final class MePatternWindowOverlay {
         private boolean toggleTerminalVisibility() {
             this.visibleInTerminal = !this.visibleInTerminal;
             this.target.terminalVisibilityAccess().set(this.visibleInTerminal);
-            PacketDistributor.sendToServer(new SetTerminalVisibilityPacket(this.target.container().getTileEntity().getBlockPos(), this.visibleInTerminal));
-            updateTerminalVisibilityTooltip();
+            ClientPacketDistributor.sendToServer(new SetTerminalVisibilityPacket(this.target.container().getTileEntity().getBlockPos(), this.visibleInTerminal));
             return true;
-        }
-
-        private void updateTerminalVisibilityTooltip() {
-            this.terminalVisibilityButton.setTooltip(Tooltip.create(this.visibleInTerminal ? TERMINAL_VISIBLE_TOOLTIP : TERMINAL_HIDDEN_TOOLTIP));
         }
 
         private boolean toggleNameEditor() {
@@ -682,7 +617,6 @@ public final class MePatternWindowOverlay {
         }
 
         private void setNameFieldVisible(boolean visible) {
-            this.nameField.visible = visible;
             this.nameField.setVisible(visible);
             if (!visible && getFocused() == this.nameField) {
                 setFocused(null);
@@ -695,7 +629,7 @@ public final class MePatternWindowOverlay {
                 return;
             }
             this.target.nameAccess().set(name);
-            PacketDistributor.sendToServer(new SetPatternTerminalNamePacket(this.target.container().getTileEntity().getBlockPos(), name));
+            ClientPacketDistributor.sendToServer(new SetPatternTerminalNamePacket(this.target.container().getTileEntity().getBlockPos(), name));
             this.lastSavedName = name;
         }
 
@@ -710,6 +644,9 @@ public final class MePatternWindowOverlay {
             }
             if (reserveDirty()) {
                 saveReserve(currentOrder());
+            }
+            for (PatternGuiVirtualSlot slot : this.slots) {
+                slot.updateVirtualSlot(this, null);
             }
             super.close();
         }
@@ -757,8 +694,7 @@ public final class MePatternWindowOverlay {
         }
 
         @Override
-        public void renderForeground(GuiGraphics guiGraphics, int mouseX, int mouseY) {
-            super.renderForeground(guiGraphics, mouseX, mouseY);
+        protected void extractElementRenderState(GuiGraphicsExtractor guiGraphics) {
             boolean syncedPassiveCrafting = this.target.passiveCraftingAccess().isEnabled();
             if (syncedPassiveCrafting != this.passiveCraftingEnabled) {
                 this.passiveCraftingEnabled = syncedPassiveCrafting;
@@ -767,28 +703,24 @@ public final class MePatternWindowOverlay {
                 commitPassiveFieldsOnFocusLoss();
                 syncPassiveCraftingFields();
             }
-            boolean syncedTerminalVisibility = this.target.terminalVisibilityAccess().get();
-            if (syncedTerminalVisibility != this.visibleInTerminal) {
-                this.visibleInTerminal = syncedTerminalVisibility;
-                updateTerminalVisibilityTooltip();
-            }
+            this.visibleInTerminal = this.target.terminalVisibilityAccess().get();
             setHeight(WINDOW_HEIGHT + (this.passiveCraftingEnabled ? 2 * STOCK_ROW_HEIGHT : 0)
                     + (this.status == null ? 0 : STATUS_HEIGHT));
+            super.extractElementRenderState(guiGraphics);
             if (this.status != null) {
-                drawScrollingString(guiGraphics, this.status, 8, statusY(), TextAlignment.LEFT, titleTextColor(),
+                drawScrollingString(guiGraphics, this.status, getX() + 8, getY() + statusY(), TextAlignment.LEFT, titleTextColor(),
                         width - 16, 0, false);
             }
-            int titleWidth = font().width(PATTERN_WINDOW_TITLE);
+            int titleWidth = Math.min(76, font().width(PATTERN_WINDOW_TITLE));
             int titleX = (width - titleWidth) / 2;
-            drawScrollingString(guiGraphics, PATTERN_WINDOW_TITLE, titleX, 6, TextAlignment.LEFT,
+            drawScrollingString(guiGraphics, PATTERN_WINDOW_TITLE, getX() + titleX, getY() + 6, TextAlignment.LEFT,
                     titleTextColor(), titleWidth, 0, false);
-            int pageX = titleX + titleWidth + 4;
             drawScrollingString(guiGraphics, Component.literal((this.currentPage + 1) + "/" + pageCount()),
-                    pageX, 6, TextAlignment.LEFT, titleTextColor(), width - pageX - 4, 0, false);
+                    getX() + 32, getY() + 6, TextAlignment.LEFT, titleTextColor(), titleX - 34, 0, false);
             if (this.passiveCraftingEnabled) {
-                drawScrollingString(guiGraphics, RESERVE_LABEL, 8, RESERVE_ROW_Y + 2, TextAlignment.LEFT,
+                drawScrollingString(guiGraphics, RESERVE_LABEL, getX() + 8, getY() + RESERVE_ROW_Y + 2, TextAlignment.LEFT,
                         titleTextColor(), 42, 0, false);
-                drawScrollingString(guiGraphics, Component.literal("→"), 84, STOCK_ROW_Y + 2, TextAlignment.CENTER,
+                drawScrollingString(guiGraphics, Component.literal("→"), getX() + 84, getY() + STOCK_ROW_Y + 2, TextAlignment.CENTER,
                         titleTextColor(), 12, 0, false);
             }
         }
@@ -798,26 +730,19 @@ public final class MePatternWindowOverlay {
         private final Target target;
 
         private OrderButton(IGuiWrapper gui, int x, int y, Target target, Runnable onPress) {
-            super(gui, x, y, 74, NAME_FIELD_HEIGHT, Component.empty(), (element, mouseX, mouseY) -> {
-                onPress.run();
-                return true;
-            });
+            super(MekanismButton.builder(gui, Component.empty(), _ -> onPress.run())
+                    .bounds(x, y, 74, NAME_FIELD_HEIGHT)
+                    .tooltip(() -> Tooltip.create(Component.translatable(key(target) + ".tooltip"))));
             this.target = target;
         }
 
-        private String key() {
-            return "gui.mekenergistics.me_patterns.passive.order." + this.target.passiveCraftingAccess().order().name().toLowerCase(java.util.Locale.ROOT);
+        private static String key(Target target) {
+            return "gui.mekenergistics.me_patterns.passive.order." + target.passiveCraftingAccess().order().name().toLowerCase(java.util.Locale.ROOT);
         }
 
         @Override
         public Component getMessage() {
-            return Component.translatable(key());
-        }
-
-        @Override
-        public void updateTooltip(int mouseX, int mouseY) {
-            setTooltip(Tooltip.create(Component.translatable(key() + ".tooltip")));
-            super.updateTooltip(mouseX, mouseY);
+            return Component.translatable(key(this.target));
         }
     }
 
@@ -827,8 +752,8 @@ public final class MePatternWindowOverlay {
 
         private AeOutputButton(IGuiWrapper gui, int x, int y, Component label,
                 TransmissionType type, Target target) {
-            super(gui, x, y, 12, 12, label,
-                    (element, mouseX, mouseY) -> toggleOutput(target, type));
+            super(MekanismButton.builder(gui, label, _ -> toggleOutput(target, type))
+                    .squareBounds(x, y, 12).tooltip(() -> outputTooltip(target, type)));
             this.type = type;
             this.target = target;
         }
@@ -836,36 +761,33 @@ public final class MePatternWindowOverlay {
         private static boolean toggleOutput(Target target, TransmissionType type) {
             AeOutputMode mode = target.outputAccess().get().toggle(type);
             target.outputAccess().set(mode);
-            PacketDistributor.sendToServer(new SetAeOutputModePacket(
+            ClientPacketDistributor.sendToServer(new SetAeOutputModePacket(
                     target.container().getTileEntity().getBlockPos(), mode));
             return true;
         }
 
-        @Override
-        public void updateTooltip(int mouseX, int mouseY) {
-            AeOutputMode mode = this.target.outputAccess().get();
-            Component state = Component.translatable(outputEnabled(mode, this.type)
+        private static Tooltip outputTooltip(Target target, TransmissionType type) {
+            Component state = Component.translatable(outputEnabled(target.outputAccess().get(), type)
                     ? "gui.mekenergistics.me_patterns.ae_output.on"
                     : "gui.mekenergistics.me_patterns.ae_output.off");
-            setTooltip(Tooltip.create(Component.translatable(outputTooltipKey(this.type), state)));
-            super.updateTooltip(mouseX, mouseY);
+            return Tooltip.create(Component.translatable(outputTooltipKey(type), state));
         }
 
         @Override
-        protected int getButtonTextColor(int mouseX, int mouseY) {
-            return outputEnabled(this.target.outputAccess().get(), this.type) ? 0x159515 : 0x555555;
+        public int getLabelTextColor() {
+            return outputEnabled(this.target.outputAccess().get(), this.type) ? 0xFF159515 : 0xFF555555;
         }
 
         @Override
-        protected boolean displayButtonTextShadow() {
-            return false;
+        protected void extractText(GuiGraphicsExtractor graphics, Component text) {
+            drawScrollingString(graphics, text, getX(), getY(), TextAlignment.CENTER, getLabelTextColor(),
+                    getWidth(), getHeight() + 1, 0, false, getTimeOpened());
         }
     }
 
     private static boolean outputEnabled(AeOutputMode mode, TransmissionType type) {
         return switch (type) {
             case ITEM -> mode.items();
-            case CHEMICAL -> mode.chemicals();
             case FLUID -> mode.fluids();
             default -> false;
         };
@@ -874,13 +796,13 @@ public final class MePatternWindowOverlay {
     private static String outputTooltipKey(TransmissionType type) {
         return switch (type) {
             case ITEM -> "gui.mekenergistics.me_patterns.ae_output.item";
-            case CHEMICAL -> "gui.mekenergistics.me_patterns.ae_output.chemical";
             case FLUID -> "gui.mekenergistics.me_patterns.ae_output.fluid";
             default -> "tooltip.mekenergistics.ae_output.button";
         };
     }
 
     private static final class PatternGuiVirtualSlot extends GuiVirtualSlot {
+        @Nullable
         private IVirtualSlot virtualSlot;
         /*
          * Decoding a pattern (for crafting patterns: a recipe lookup and match) used to run for
@@ -893,15 +815,20 @@ public final class MePatternWindowOverlay {
         @Nullable
         private GenericStack decodedOutput;
 
-        private PatternGuiVirtualSlot(IGUIWindow window, SlotType type, IGuiWrapper gui, int x, int y, VirtualInventoryContainerSlot containerSlot) {
-            super(window, type, gui, x, y, containerSlot);
+        private PatternGuiVirtualSlot(IGUIWindow window, SlotType type, IGuiWrapper gui, int x, int y, @Nullable VirtualInventoryContainerSlot containerSlot) {
+            // Mekanism binds a fixed slot in its constructor. Each cell here must instead follow the selected page.
+            super(window, type, gui, x, y, null);
+            updateVirtualSlot(window, containerSlot);
         }
 
-        @Override
-        public void updateVirtualSlot(@Nullable IGUIWindow window, @Nullable IVirtualSlot virtualSlot) {
+        private void updateVirtualSlot(IGUIWindow window, @Nullable IVirtualSlot virtualSlot) {
+            if (this.virtualSlot != null && this.virtualSlot.getLinkedWindow() == window) {
+                // VirtualSlotWidget is active while its linked window exists. Detach off-page slots.
+                this.virtualSlot.updatePosition(null, () -> 0, () -> 0);
+            }
             this.virtualSlot = virtualSlot;
             if (virtualSlot != null) {
-                super.updateVirtualSlot(window, virtualSlot);
+                virtualSlot.updatePosition(window, () -> getRelativeX() + 1, () -> getRelativeY() + 1);
             }
         }
 
@@ -910,34 +837,40 @@ public final class MePatternWindowOverlay {
             return this.virtualSlot == virtualSlot;
         }
 
-        @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            return this.virtualSlot != null && super.mouseClicked(mouseX, mouseY, button);
+        @Nullable
+        private VirtualSlotWidget<?> slotWidget() {
+            // The screen can replace its slot widgets on resize.
+            return this.virtualSlot != null && this.virtualSlot.getSlotWidget() instanceof VirtualSlotWidget<?> widget
+                    ? widget : null;
         }
 
         @Override
         public Optional<?> getIngredient(double mouseX, double mouseY) {
-            return this.virtualSlot == null ? Optional.empty() : Optional.of(this.virtualSlot.getStackToRender());
+            VirtualSlotWidget<?> widget = slotWidget();
+            return widget == null ? Optional.empty() : Optional.of(widget.getStackToRender());
         }
 
         @Override
-        protected void drawContents(GuiGraphics guiGraphics) {
-            if (virtualSlot == null || virtualSlot.getStackToRender().isEmpty()) {
-                guiGraphics.blit(EMPTY_PATTERN_ICON, relativeX + 1, relativeY + 1, 0, 0, 16, 16, 16, 16);
-                return;
-            }
-            ItemStack patternStack = virtualSlot.getStackToRender();
-            GenericStack output = cachedPatternOutput(patternStack);
-            if (output != null) {
-                int xPos = relativeX + 1;
-                int yPos = relativeY + 1;
-                if (virtualSlot.shouldDrawOverlay()) {
-                    guiGraphics.fill(RenderType.guiOverlay(), xPos, yPos, xPos + 16, yPos + 16, DEFAULT_HOVER_COLOR);
+        protected void drawContents(GuiGraphicsExtractor guiGraphics) {
+            VirtualSlotWidget<?> widget = slotWidget();
+            int xPos = getX() + 1;
+            int yPos = getY() + 1;
+            if (widget == null || widget.getStackToRender().isEmpty()) {
+                guiGraphics.blit(GuiPipeline.TEXTURED, EMPTY_PATTERN_ICON, xPos, yPos, 0, 0, 16, 16, 16, 16);
+                if (widget != null) {
+                    widget.extractVirtualWidgetRenderState(guiGraphics);
                 }
-                renderPatternOutput(guiGraphics, output, xPos, yPos);
                 return;
             }
-            super.drawContents(guiGraphics);
+            GenericStack output = cachedPatternOutput(widget.getStackToRender());
+            if (output != null) {
+                renderPatternOutput(guiGraphics, output, xPos, yPos);
+                if (widget.isHovered() || widget.isFocused()) {
+                    guiGraphics.fill(xPos, yPos, xPos + 16, yPos + 16, DEFAULT_HOVER_COLOR);
+                }
+                return;
+            }
+            widget.extractVirtualWidgetRenderState(guiGraphics);
         }
 
         @Nullable
@@ -968,7 +901,7 @@ public final class MePatternWindowOverlay {
             return pattern.getPrimaryOutput();
         }
 
-        private static void renderPatternOutput(GuiGraphics guiGraphics, GenericStack output, int xPos, int yPos) {
+        private static void renderPatternOutput(GuiGraphicsExtractor guiGraphics, GenericStack output, int xPos, int yPos) {
             Minecraft minecraft = Minecraft.getInstance();
             AEKeyRendering.drawInGui(minecraft, guiGraphics, xPos, yPos, output.what());
             if (output.amount() > 0) {

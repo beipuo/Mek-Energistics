@@ -3,36 +3,29 @@ package com.beipuo.mekenergistics.client.jei;
 import com.beipuo.mekenergistics.MekEnergistics;
 import com.beipuo.mekenergistics.client.overlay.MePatternWindowOverlay;
 import com.beipuo.mekenergistics.client.overlay.MeInterfaceWindowOverlay;
-import com.beipuo.mekenergistics.registry.ModItems;
 import java.util.ArrayList;
 import java.util.List;
 import mekanism.client.gui.GuiMekanism;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.gui.handlers.IGuiContainerHandler;
-import mezz.jei.api.registration.IExtraIngredientRegistration;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
 import net.minecraft.client.renderer.Rect2i;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.NotNull;
 
 @JeiPlugin
 public class MekEnergisticsJeiPlugin implements IModPlugin {
-    private static final ResourceLocation UID = ResourceLocation.fromNamespaceAndPath(MekEnergistics.MODID, "jei_plugin");
+    private static final Identifier UID = Identifier.fromNamespaceAndPath(MekEnergistics.MODID, "jei_plugin");
 
     @Override
-    public @NotNull ResourceLocation getPluginUid() {
+    public @NotNull Identifier getPluginUid() {
         return UID;
     }
 
     @Override
     public void registerGuiHandlers(@NotNull IGuiHandlerRegistration registration) {
         registration.addGenericGuiContainerHandler(GuiMekanism.class, new PatternButtonExclusionHandler());
-    }
-
-    @Override
-    public void registerExtraIngredients(@NotNull IExtraIngredientRegistration registration) {
-        registration.addExtraItemStacks(List.of(ModItems.ME_PASSIVE_CRAFTING_UPGRADE.get().getDefaultInstance()));
     }
 
     private static final class PatternButtonExclusionHandler implements IGuiContainerHandler<GuiMekanism<?>> {

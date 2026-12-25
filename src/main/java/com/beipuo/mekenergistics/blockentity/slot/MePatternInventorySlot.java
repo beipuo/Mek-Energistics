@@ -6,6 +6,8 @@ import mekanism.api.IContentsListener;
 import mekanism.common.inventory.container.SelectedWindowData;
 import mekanism.common.inventory.container.slot.VirtualInventoryContainerSlot;
 import mekanism.common.inventory.slot.BasicInventorySlot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -16,8 +18,9 @@ public class MePatternInventorySlot extends BasicInventorySlot {
     }
 
     private MePatternInventorySlot(Predicate<@NotNull ItemStack> validator, @Nullable IContentsListener listener) {
-        super(1, (stack, automationType) -> allowsInsertion(automationType),
-                (stack, automationType) -> allowsExtraction(automationType), validator, listener, 0, 0);
+        super(1, (stack, automationType) -> allowsExtraction(automationType),
+                (stack, automationType) -> allowsInsertion(automationType), resource -> validator.test(resource.toStack(1)),
+                null, null, listener, 0, 0, Slot.Section.INPUT);
     }
 
     static boolean allowsInsertion(AutomationType automationType) {
@@ -36,7 +39,7 @@ public class MePatternInventorySlot extends BasicInventorySlot {
 
     @NotNull
     @Override
-    public VirtualInventoryContainerSlot createContainerSlot() {
-        return new VirtualInventoryContainerSlot(this, SelectedWindowData.UNSPECIFIED, getSlotOverlay(), this::setStackUnchecked);
+    public VirtualInventoryContainerSlot createContainerSlot(Player player) {
+        return new VirtualInventoryContainerSlot(this, SelectedWindowData.UNSPECIFIED, getSlotOverlay());
     }
 }

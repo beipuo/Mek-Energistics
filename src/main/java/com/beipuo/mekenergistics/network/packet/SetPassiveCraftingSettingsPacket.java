@@ -8,14 +8,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record SetPassiveCraftingSettingsPacket(BlockPos pos, int intervalTicks, long multiplier)
         implements CustomPacketPayload {
     public static final Type<SetPassiveCraftingSettingsPacket> TYPE = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(MekEnergistics.MODID, "set_passive_crafting_settings"));
+            Identifier.fromNamespaceAndPath(MekEnergistics.MODID, "set_passive_crafting_settings"));
     public static final StreamCodec<RegistryFriendlyByteBuf, SetPassiveCraftingSettingsPacket> STREAM_CODEC =
             StreamCodec.of((buffer, packet) -> {
                 BlockPos.STREAM_CODEC.encode(buffer, packet.pos);

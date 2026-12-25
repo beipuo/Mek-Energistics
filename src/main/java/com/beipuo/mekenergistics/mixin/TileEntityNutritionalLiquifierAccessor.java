@@ -1,6 +1,5 @@
 package com.beipuo.mekenergistics.mixin;
 
-import mekanism.common.capabilities.energy.MachineEnergyContainer;
 import mekanism.common.inventory.slot.InputInventorySlot;
 import mekanism.common.inventory.slot.OutputInventorySlot;
 import mekanism.common.tile.machine.TileEntityNutritionalLiquifier;
@@ -14,7 +13,4 @@ public interface TileEntityNutritionalLiquifierAccessor {
 
     @Accessor("outputSlot")
     OutputInventorySlot mekenergistics$getOutputSlot();
-
-    @Accessor("energyContainer")
-    void mekenergistics$setEnergyContainer(MachineEnergyContainer<TileEntityNutritionalLiquifier> energyContainer);
 }

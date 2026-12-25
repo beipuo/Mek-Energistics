@@ -1,5 +1,6 @@
 package com.beipuo.mekenergistics.blockentity.support.io;
 
+import appeng.api.config.Actionable;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.KeyCounter;
 import java.util.ArrayList;
@@ -10,8 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
-import me.ramidzkh.mekae2.ae2.MekanismKey;
-import mekanism.api.Action;
+import net.neoforged.neoforge.transfer.transaction.TransactionContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -227,7 +227,7 @@ public record MeInputLayout(List<? extends MeInputPort> ports,
      * @param target how much an input keeps beside patterns, at most half of what it can hold, so
      *               that a pattern which brings the same resource still fits
      */
-    public long supply(AEKey key, long amount, long target, @Nullable Set<AEKey> beside, Action action) {
+    public long supply(AEKey key, long amount, long target, @Nullable Set<AEKey> beside, Actionable action) {
         if (key == null || amount <= 0) {
             return 0;
         }
@@ -243,11 +243,11 @@ public record MeInputLayout(List<? extends MeInputPort> ports,
                 continue;
             }
             // Item and fluid stacks count in ints.
-            long limit = key instanceof MekanismKey ? Long.MAX_VALUE : Integer.MAX_VALUE;
+            long limit = Integer.MAX_VALUE;
             long offered = Math.min(limit, amount - supplied);
             if (beside != null) {
                 long held = port.held(key);
-                long capacity = held + port.insert(key, limit - held, Action.SIMULATE);
+                long capacity = held + port.insert(key, limit - held, Actionable.SIMULATE);
                 offered = Math.min(offered, Math.min(target, Math.max(1, capacity / 2)) - held);
                 if (offered <= 0 || capacity <= held) {
                     continue;
@@ -305,11 +305,9 @@ public record MeInputLayout(List<? extends MeInputPort> ports,
     /** A port that keeps its place free by refusing some keys. */
     private record ReservedPort(MeInputPort port, Set<AEKey> refused) implements MeInputPort {
         @Override public boolean supports(AEKey key) { return !this.refused.contains(key) && this.port.supports(key); }
-        @Override public long insert(AEKey key, long amount, Action action) {
-            return this.refused.contains(key) ? 0 : this.port.insert(key, amount, action);
+        @Override public long insert(AEKey key, long amount, TransactionContext transaction) {
+            return this.refused.contains(key) ? 0 : this.port.insert(key, amount, transaction);
         }
         @Override public long contentStamp() { return this.port.contentStamp(); }
-        @Override public Object snapshot() { return this.port.snapshot(); }
-        @Override public void restore(Object snapshot) { this.port.restore(snapshot); }
     }
 }

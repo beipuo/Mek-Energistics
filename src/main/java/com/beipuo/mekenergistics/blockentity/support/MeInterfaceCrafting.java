@@ -241,10 +241,12 @@ final class MeInterfaceCrafting implements ICraftingRequester {
             }
             CompoundTag entry = new CompoundTag();
             entry.putInt("Slot", slot);
-            entry.put("Key", order.key.toTagGeneric(registries));
-            CompoundTag link = new CompoundTag();
+            var key = MeStorageTags.output(registries);
+            order.key.toTagGeneric(key);
+            entry.put("Key", key.buildResult());
+            var link = MeStorageTags.output(registries);
             order.link.writeToNBT(link);
-            entry.put("Link", link);
+            entry.put("Link", link.buildResult());
             list.add(entry);
         }
         if (list.isEmpty()) {
@@ -261,14 +263,14 @@ final class MeInterfaceCrafting implements ICraftingRequester {
             this.orders[slot].key = null;
             this.orders[slot].state = State.NONE;
         }
-        for (Tag element : tag.getList(TAG_ORDERS, Tag.TAG_COMPOUND)) {
-            CompoundTag entry = (CompoundTag) element;
-            int slot = entry.getInt("Slot");
-            AEKey key = AEKey.fromTagGeneric(registries, entry.getCompound("Key"));
-            CompoundTag link = entry.getCompound("Link");
+        for (Tag element : tag.getListOrEmpty(TAG_ORDERS)) {
+            if (!(element instanceof CompoundTag entry)) continue;
+            int slot = entry.getIntOr("Slot", -1);
+            AEKey key = AEKey.fromTagGeneric(MeStorageTags.input(registries, entry.getCompoundOrEmpty("Key")));
+            CompoundTag link = entry.getCompoundOrEmpty("Link");
             if (slot >= 0 && slot < this.orders.length && key != null && !link.isEmpty()) {
                 this.orders[slot].key = key;
-                this.orders[slot].link = StorageHelper.loadCraftingLink(link, this);
+                this.orders[slot].link = StorageHelper.loadCraftingLink(MeStorageTags.input(registries, link), this);
                 this.orders[slot].state = State.ORDERING;
             }
         }

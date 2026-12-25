@@ -2,15 +2,9 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "key": {
-    "A": {
-      "item": "ae2:capacity_card"
-    },
-    "B": {
-      "item": "ae2:interface"
-    },
-    "C": {
-      "item": "mekanism:alloy_reinforced"
-    }
+    "A": "ae2:capacity_card",
+    "B": "ae2:interface",
+    "C": "mekanism:alloy_reinforced"
   },
   "pattern": [
     "AAA",
@@ -18,7 +12,9 @@
     "ACA"
   ],
   "result": {
-    "count": 1,
-    "id": "mekenergistics:upgrade_me_output_interface"
+    "components": {
+      "mekanism:upgrade_type": "mekenergistics:me_output_interface"
+    },
+    "id": "mekanism:upgrade"
   }
 }

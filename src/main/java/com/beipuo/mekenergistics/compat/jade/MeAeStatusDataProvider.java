@@ -5,8 +5,9 @@ import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.upgrade.MeAutomationStatus;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import snownee.jade.api.BlockAccessor;
 import snownee.jade.api.IServerDataProvider;
@@ -17,7 +18,7 @@ public class MeAeStatusDataProvider implements IServerDataProvider<BlockAccessor
     static final String TAG_AE_STATE = "MekEnergisticsAeState";
 
     @Override
-    public ResourceLocation getUid() {
+    public Identifier getUid() {
         return MekEnergisticsJadePlugin.AE_STATUS;
     }
 
@@ -35,7 +36,8 @@ public class MeAeStatusDataProvider implements IServerDataProvider<BlockAccessor
             data.putByte(TAG_AE_STATE, (byte) state.ordinal());
             MeAutomationStatus status = state == AeState.ONLINE ? machine.getRecipeAeSupport().automationStatus() : null;
             if (status != null) {
-                data.putString(TAG_AUTOMATION, Component.Serializer.toJson(status.text(), accessor.getLevel().registryAccess()));
+                data.store(TAG_AUTOMATION, ComponentSerialization.CODEC,
+                        accessor.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE), status.text());
             }
         }
     }

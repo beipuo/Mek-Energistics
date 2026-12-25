@@ -8,7 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -16,7 +16,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 /** Refreshes the pattern window, optionally returning pending inputs on an explicit button press. */
 public record RequestAutomationStatusPacket(BlockPos pos, boolean returnInputs) implements CustomPacketPayload {
     public static final Type<RequestAutomationStatusPacket> TYPE = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(MekEnergistics.MODID, "request_automation_status"));
+            Identifier.fromNamespaceAndPath(MekEnergistics.MODID, "request_automation_status"));
     public static final StreamCodec<RegistryFriendlyByteBuf, RequestAutomationStatusPacket> STREAM_CODEC =
             StreamCodec.composite(
                     BlockPos.STREAM_CODEC, RequestAutomationStatusPacket::pos,

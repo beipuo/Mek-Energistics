@@ -1,9 +1,8 @@
 package com.beipuo.mekenergistics.api.upgrade;
 
 import java.util.List;
-import mekanism.api.chemical.IChemicalTank;
 import mekanism.api.energy.IEnergyContainer;
-import mekanism.api.fluid.IExtendedFluidTank;
+import mekanism.api.fluid.IFluidTank;
 import mekanism.api.inventory.IInventorySlot;
 
 /**
@@ -12,7 +11,7 @@ import mekanism.api.inventory.IInventorySlot;
  * <p>Implement this on a {@code TileEntityMekanism} (or a compatible Mekanism tile). Do not
  * reference AE2 types. Mek Energistics maps these declarations onto pattern I/O, ME cards, and
  * AE cable discovery. Register the machine block with
- * {@link MePatternAutomation#registerBlock(net.minecraft.resources.ResourceLocation)} so ME cards
+ * {@link MePatternAutomation#registerBlock(net.minecraft.resources.Identifier)} so ME cards
  * and {@code IN_WORLD_GRID_NODE_HOST} are applied.</p>
  *
  * <p>A tile class that implements this interface will not load if Mek Energistics is absent. For
@@ -24,7 +23,7 @@ import mekanism.api.inventory.IInventorySlot;
  * reading the compile-time constant.</p>
  */
 public interface IMePatternAutomationHost {
-    int API_VERSION = 1;
+    int API_VERSION = 2;
 
     default int mePatternAutomationApiVersion() {
         return API_VERSION;
@@ -43,22 +42,12 @@ public interface IMePatternAutomationHost {
     List<IInventorySlot> mePatternItemOutputs();
 
     /** Fluid inputs that belong in an encoded pattern. */
-    default List<IExtendedFluidTank> mePatternFluidInputs() {
+    default List<IFluidTank> mePatternFluidInputs() {
         return List.of();
     }
 
     /** Fluid outputs that may be returned to the ME network. */
-    default List<IExtendedFluidTank> mePatternFluidOutputs() {
-        return List.of();
-    }
-
-    /** Chemical inputs that belong in an encoded pattern. */
-    default List<IChemicalTank> mePatternChemicalInputs() {
-        return List.of();
-    }
-
-    /** Chemical outputs that may be returned to the ME network. */
-    default List<IChemicalTank> mePatternChemicalOutputs() {
+    default List<IFluidTank> mePatternFluidOutputs() {
         return List.of();
     }
 
@@ -70,11 +59,7 @@ public interface IMePatternAutomationHost {
         return List.of();
     }
 
-    default List<IExtendedFluidTank> mePersistentFluidInputs() {
-        return List.of();
-    }
-
-    default List<IChemicalTank> mePersistentChemicalInputs() {
+    default List<IFluidTank> mePersistentFluidInputs() {
         return List.of();
     }
 

@@ -1,9 +1,16 @@
 package com.beipuo.mekenergistics.loot;
 
+import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.blockentity.support.MePatternSlotTransfer;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
+import java.util.Optional;
+import mekanism.common.component.component.UpgradeAware;
+import mekanism.common.registries.MekanismDataComponents;
+import mekanism.common.tile.base.TileEntityMekanism;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -22,20 +29,31 @@ public final class MeStateLootModifier extends LootModifier {
     public static final MapCodec<MeStateLootModifier> CODEC = RecordCodecBuilder.mapCodec(
             instance -> codecStart(instance).apply(instance, MeStateLootModifier::new));
 
-    public MeStateLootModifier(LootItemCondition[] conditions) {
-        super(conditions);
+    public MeStateLootModifier(Optional<Holder<LootItemCondition>> condition, int priority) {
+        super(condition, priority);
     }
 
     @NotNull
     @Override
     protected ObjectArrayList<ItemStack> doApply(@NotNull ObjectArrayList<ItemStack> loot, LootContext context) {
-        BlockEntity tile = context.getParamOrNull(LootContextParams.BLOCK_ENTITY);
-        if (tile == null) {
+        BlockEntity tile = context.getOptional(LootContextParams.BLOCK_ENTITY);
+        if (!(tile instanceof MeUpgradeableMachine machine) || !machine.isMeUpgradeTarget()) {
             return loot;
         }
         Item block = tile.getBlockState().getBlock().asItem();
         for (ItemStack stack : loot) {
             if (stack.is(block)) {
+                // Machines such as the Oredictionificator don't normally have upgrade slots,
+                // so their loot tables omit this component, including cards being installed.
+                if (tile instanceof TileEntityMekanism mek && mek.getComponent() != null
+                        && !stack.has(MekanismDataComponents.UPGRADES)) {
+                    var builder = DataComponentMap.builder();
+                    mek.getComponent().collectImplicitComponents(builder);
+                    var upgrades = builder.build().get(MekanismDataComponents.UPGRADES);
+                    if (upgrades != null && !upgrades.equals(UpgradeAware.EMPTY)) {
+                        stack.set(MekanismDataComponents.UPGRADES, upgrades);
+                    }
+                }
                 MePatternSlotTransfer.saveUpgradeStateToItemStack(tile, context.getLevel().registryAccess(), stack);
                 break;
             }

@@ -1,4 +1,4 @@
-# ME Pattern Automation SPI (API v1)
+# ME Pattern Automation SPI (API v2)
 
 [中文](me-pattern-automation.zh.md) · [Project README](../README.md)
 
@@ -11,11 +11,11 @@ Public types:
 | `IMePatternAutomationHost` | `com.beipuo.mekenergistics.api.upgrade` |
 | `MePatternAutomation` | `com.beipuo.mekenergistics.api.upgrade` |
 
-`API_VERSION = 1`. Bump it only for breaking signature changes. Compatible revisions may add `default` methods.
+`API_VERSION = 2`. Bump it only for breaking signature changes. Compatible revisions may add `default` methods.
 
 Call `mePatternAutomationApiVersion()` at runtime. Do not negotiate against the compile-time `API_VERSION` constant; Java may inline it.
 
-Machines declaring standard Mekanism side configuration are discovered automatically. The SPI is intended for machines with custom I/O surfaces not exposed by the native configuration.
+Built-in profiles use the item and fluid ports of supported Mekanism machines. Register third-party machines through the SPI and declare their input and output slots explicitly.
 
 ## What Mek Energistics provides
 
@@ -24,7 +24,7 @@ After you implement the interface and register the block, Mek Energistics:
 - Adds the ME pattern-provider, passive-crafting, and supply-interface cards
 - Attaches pattern slots during `TileEntityMekanism` construction (subclass `getInitialInventory` overrides still receive them)
 - Registers `AECapabilities.IN_WORLD_GRID_NODE_HOST` so AE cables discover the host (NeoForge AE2 does not use `instanceof IInWorldGridNodeHost`)
-- Publishes encoded patterns through AE2’s native `PatternProviderLogic`. The provider shares the machine’s pattern slots and delivers ingredients to eligible item, extra, fluid and chemical inputs in the same block.
+- Publishes encoded patterns through AE2’s native `PatternProviderLogic`. The provider shares the machine’s pattern slots and delivers ingredients to eligible item, extra and fluid inputs in the same block.
 - Leaves recipe selection and processing to the machine and returns products according to its output settings. The host does not scale CPU submissions. Keep the upgrade installed until AE2 finishes sending pending inputs.
 - Strips persistent and manual-only surfaces from pattern I/O even if they were also listed as pattern slots
 
@@ -35,7 +35,7 @@ After you implement the interface and register the block, Mek Energistics:
 - Do not create a parallel ME block for each machine
 - Do not implement Mek Energistics internals such as `MeUpgradeableMachine` on ordinary Mekanism tiles
 
-Mekanism Magic is already bridged through its own `IMekanismMagicAutomation` and does not need this SPI. Standard native I/O declarations take priority when available.
+For a custom Mekanism upgrade support tag, include `#mekenergistics:me` in that tag.
 
 ## Integration steps
 
@@ -62,8 +62,6 @@ Mekanism Magic is already bridged through its own `IMekanismMagicAutomation` and
 | `mePatternItemOutputs()` | required | Item outputs |
 | `mePatternFluidInputs()` | empty | Fluid inputs |
 | `mePatternFluidOutputs()` | empty | Fluid outputs |
-| `mePatternChemicalInputs()` | empty | Chemical inputs |
-| `mePatternChemicalOutputs()` | empty | Chemical outputs |
 
 ### Persistent inputs (needed to run, not encoded on every pattern)
 
@@ -73,7 +71,6 @@ Catalysts, spirit sources, installed tools. AE does not treat them as pattern in
 | --- | --- |
 | `mePersistentItemInputs()` | empty |
 | `mePersistentFluidInputs()` | empty |
-| `mePersistentChemicalInputs()` | empty |
 
 If the same object appears in both a pattern list and a persistent list, **it is treated as persistent and removed from pattern ports**.
 
@@ -99,18 +96,18 @@ These are also stripped from pattern ports by object identity.
 
 ```java
 MePatternAutomation.registerBlock(
-        ResourceLocation.fromNamespaceAndPath("mymod", "my_machine"));
+        Identifier.fromNamespaceAndPath("mymod", "my_machine"));
 ```
 
 The `Block` overload only records the block **after it exists in `BuiltInRegistries.BLOCK`**. A constructor-time `DeferredRegister` holder is usually unbound; that call is ignored.
 
-Register the `ResourceLocation` from your `@Mod` constructor:
+Register the `Identifier` from your `@Mod` constructor:
 
 ```java
 public MyMod(IEventBus modBus) {
     if (ModList.get().isLoaded("mekenergistics")) {
         MePatternAutomation.registerBlock(
-                ResourceLocation.fromNamespaceAndPath("mymod", "my_machine"));
+                Identifier.fromNamespaceAndPath("mymod", "my_machine"));
     }
 }
 ```
@@ -125,15 +122,14 @@ For optional integration, pick one:
 
 1. Put the interface on a class that loads **only when `mekenergistics` is present** (a dedicated compat class or a conditional Mixin).
 2. Make `mekenergistics` required for that machine feature.
-3. Publish your own automation API and let Mek Energistics bridge it, as Mekanism Magic does.
 
-`mods.toml` example:
+`neoforge.mods.toml` example:
 
 ```toml
 [[dependencies.mymod]]
     modId="mekenergistics"
     type="optional"
-    versionRange="[3.0.6,)"
+    versionRange="[4.0.0-beta1,)"
     ordering="NONE"
     side="BOTH"
 ```
@@ -182,7 +178,7 @@ public class MyMachineBlockEntity extends TileEntityMekanism
 }
 ```
 
-Override `mePatternFluid*` / `mePatternChemical*` for fluid or chemical machines.
+For fluids, return Mekanism 10.8 `IFluidTank` instances from `mePatternFluid*`. Supply chemicals outside the ME network.
 
 ## Constraints and pitfalls
 
@@ -194,6 +190,6 @@ Override `mePatternFluid*` / `mePatternChemical*` for fluid or chemical machines
 
 ## Versioning
 
-- v1: the surface described here.
+- v2 targets Minecraft 26.4.1. Use `Identifier` for block IDs and `IFluidTank` for fluid ports. Chemical ports have been removed. Recompile v1 integrations.
 - New `default` methods: compatible revision, `API_VERSION` unchanged.
 - Signature changes, tighter semantics, or removed methods: bump `API_VERSION`.

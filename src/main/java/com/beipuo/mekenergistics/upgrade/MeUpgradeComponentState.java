@@ -18,7 +18,7 @@ public interface MeUpgradeComponentState {
                 CompoundTag snapshot = state.mekenergistics$captureTierState(registries);
                 if (!snapshot.isEmpty()) {
                     String key = component.getComponentKey();
-                    CompoundTag componentTag = components.getCompound(key);
+                    CompoundTag componentTag = components.getCompoundOrEmpty(key);
                     componentTag.put(TRANSFER_TAG, snapshot);
                     components.put(key, componentTag);
                 }

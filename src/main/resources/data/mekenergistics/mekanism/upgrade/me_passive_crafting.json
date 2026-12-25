@@ -1,0 +1,10 @@
+{
+  "color": "#FFAA00",
+  "description": {
+    "translate": "upgrade.mekenergistics.me_passive_crafting.description"
+  },
+  "display_name": {
+    "translate": "upgrade.mekenergistics.me_passive_crafting"
+  },
+  "max": 4
+}

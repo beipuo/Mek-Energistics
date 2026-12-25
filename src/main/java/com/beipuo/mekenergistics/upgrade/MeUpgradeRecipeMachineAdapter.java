@@ -7,7 +7,8 @@ import com.beipuo.mekenergistics.blockentity.support.io.MeInputLayout;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
 import java.util.List;
 import mekanism.api.IContentsListener;
-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+import mekanism.api.inventory.IInventorySlot;
+import mekanism.common.capabilities.holder.container.IContainerHolder;
 import mekanism.common.inventory.container.MekanismContainer;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -88,8 +89,8 @@ public interface MeUpgradeRecipeMachineAdapter extends MeUpgradeableMachine, MeU
         return getOrCreateMeUpgradeRuntime().outputPorts(getMeUpgradeProfile());
     }
 
-    default IInventorySlotHolder addMePatternSlots(
-            IInventorySlotHolder holder, IContentsListener recipeCacheListener) {
+    default IContainerHolder<IInventorySlot> addMePatternSlots(
+            IContainerHolder<IInventorySlot> holder, IContentsListener recipeCacheListener) {
         return isMeUpgradeTarget()
                 ? getOrCreateMeUpgradeRuntime().withPatternSlots(holder, recipeCacheListener)
                 : holder;

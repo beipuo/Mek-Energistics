@@ -5,6 +5,7 @@ import com.beipuo.mekenergistics.blockentity.support.io.MeInputPort;
 import com.beipuo.mekenergistics.blockentity.support.io.MeMachineIoAdapter;
 import com.beipuo.mekenergistics.blockentity.support.io.MeOutputPort;
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
+import com.beipuo.mekenergistics.compat.catalog.CompatMachineCatalog;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -18,11 +19,11 @@ import mekanism.common.lib.transmitter.TransmissionType;
 import mekanism.common.tile.base.TileEntityMekanism;
 import mekanism.common.tile.component.config.ConfigInfo;
 import mekanism.common.tile.component.config.DataType;
-import mekanism.common.tile.component.config.slot.ChemicalSlotInfo;
 import mekanism.common.tile.component.config.slot.FluidSlotInfo;
 import mekanism.common.tile.component.config.slot.InventorySlotInfo;
 import mekanism.common.tile.component.config.slot.ISlotInfo;
 import mekanism.common.tile.interfaces.ISideConfiguration;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import org.jetbrains.annotations.Nullable;
@@ -30,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 /** Discovers physical ME ports from Mekanism's native side configuration declarations. */
 public final class NativeMachineIoProfiles {
     private static final List<TransmissionType> TYPES = List.of(
-            TransmissionType.ITEM, TransmissionType.FLUID, TransmissionType.CHEMICAL);
+            TransmissionType.ITEM, TransmissionType.FLUID);
     private static final MeUpgradeMachineProfile<TileEntityMekanism> PROFILE = new MeUpgradeMachineProfile<>(
             NativeMachineIoProfiles::supportsTile, NativeMachineIoProfiles::inputLayout, NativeMachineIoProfiles::outputPorts,
             MeMekanismMachine.MEKANISM_MAGIC_AUTOMATION,
@@ -41,7 +42,8 @@ public final class NativeMachineIoProfiles {
     }
 
     public static boolean supportsBlock(Block block) {
-        if (!(block instanceof ITypeBlock typeBlock)) {
+        if (!(block instanceof ITypeBlock typeBlock)
+                || CompatMachineCatalog.findBySourceBlockId(BuiltInRegistries.BLOCK.getKey(block)).isEmpty()) {
             return false;
         }
         AttributeSideConfig sideConfig = typeBlock.getType().get(AttributeSideConfig.class);
@@ -71,8 +73,6 @@ public final class NativeMachineIoProfiles {
                 items.getSlots().stream().filter(seen::add).map(MeMachineIoAdapter::nativeItemInput).forEach(ports::add);
             } else if (info instanceof FluidSlotInfo fluids) {
                 fluids.getTanks().stream().filter(seen::add).map(MeMachineIoAdapter::nativeFluidInput).forEach(ports::add);
-            } else if (info instanceof ChemicalSlotInfo chemicals) {
-                chemicals.getTanks().stream().filter(seen::add).map(MeMachineIoAdapter::nativeChemicalInput).forEach(ports::add);
             }
         }
         return MeInputLayout.unordered(ports);
@@ -86,8 +86,6 @@ public final class NativeMachineIoProfiles {
                 items.getSlots().stream().filter(seen::add).map(MeMachineIoAdapter::nativeItemOutput).forEach(ports::add);
             } else if (info instanceof FluidSlotInfo fluids) {
                 fluids.getTanks().stream().filter(seen::add).map(MeMachineIoAdapter::nativeFluidOutput).forEach(ports::add);
-            } else if (info instanceof ChemicalSlotInfo chemicals) {
-                chemicals.getTanks().stream().filter(seen::add).map(MeMachineIoAdapter::nativeChemicalOutput).forEach(ports::add);
             }
         }
         return List.copyOf(ports);

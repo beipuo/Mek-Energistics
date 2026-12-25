@@ -1,7 +1,6 @@
 package com.beipuo.mekenergistics.compat.catalog;
 
 import com.beipuo.mekenergistics.common.machine.MeMekanismMachine;
-import com.beipuo.mekenergistics.compat.OptionalCompatClasses;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -10,11 +9,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Optional;
 import java.util.stream.Stream;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 public final class CompatMachineCatalog {
     private static final Map<MeMekanismMachine, CompatMachineSpec> MACHINES = buildCatalog();
-    private static final Map<ResourceLocation, CompatMachineSpec> MACHINES_BY_SOURCE_ID = buildSourceIdIndex();
+    private static final Map<Identifier, CompatMachineSpec> MACHINES_BY_SOURCE_ID = buildSourceIdIndex();
 
     private CompatMachineCatalog() {
     }
@@ -47,12 +46,12 @@ public final class CompatMachineCatalog {
         return available().anyMatch(spec -> spec.family() == family);
     }
 
-    public static Optional<CompatMachineSpec> findBySourceBlockId(ResourceLocation sourceBlockId) {
-        return Optional.ofNullable(MACHINES_BY_SOURCE_ID.get(sourceBlockId));
+    public static Optional<CompatMachineSpec> findBySourceBlockId(Identifier sourceBlockId) {
+        return Optional.ofNullable(MACHINES_BY_SOURCE_ID.get(sourceBlockId)).filter(CompatMachineCatalog::isAvailable);
     }
 
-    private static Map<ResourceLocation, CompatMachineSpec> buildSourceIdIndex() {
-        Map<ResourceLocation, CompatMachineSpec> index = new HashMap<>();
+    private static Map<Identifier, CompatMachineSpec> buildSourceIdIndex() {
+        Map<Identifier, CompatMachineSpec> index = new HashMap<>();
         MACHINES.values().forEach(spec -> {
             CompatMachineSpec previous = index.put(spec.sourceBlockId(), spec);
             if (previous != null) {
@@ -94,14 +93,14 @@ public final class CompatMachineCatalog {
                 requirements);
     }
 
-    private static ResourceLocation sourceBlockId(MeMekanismMachine machine, CompatMod provider) {
+    private static Identifier sourceBlockId(MeMekanismMachine machine, CompatMod provider) {
         // The four MEKE-tier alloying factories are supplied by Evolved Mekanism Extras,
         // which combines Mekanism Extras' tiers with Evolved Mekanism's alloying type.
         String namespace = provider == CompatMod.MEKE
                 && "alloying".equals(machine.machineTypeId())
                 ? CompatMod.EMEKE.modId()
                 : provider.modId();
-        return ResourceLocation.fromNamespaceAndPath(namespace, machine.baseName());
+        return Identifier.fromNamespaceAndPath(namespace, machine.baseName());
     }
 
     private static Set<CompatRequirement> requirements(MeMekanismMachine machine, CompatMod provider,
@@ -144,51 +143,18 @@ public final class CompatMachineCatalog {
         return requirements;
     }
 
-    /**
-     * Specs already proven available. A spec's availability depends only on which mods and classes
-     * are installed, so once true it stays true for the run; every right-click on an ME machine and
-     * every provider lookup used to recompute it with class-path probes and reflection. Misses are
-     * not cached for the same reason as in {@code OptionalCompatClasses#hasClassResource}.
-     */
-    private static final java.util.Set<CompatMachineSpec> AVAILABLE_SPECS =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
-
     private static boolean isAvailable(CompatMachineSpec spec) {
-        if (AVAILABLE_SPECS.contains(spec)) {
-            return true;
-        }
-        boolean available = computeAvailable(spec);
-        if (available) {
-            AVAILABLE_SPECS.add(spec);
-        }
-        return available;
-    }
-
-    private static boolean computeAvailable(CompatMachineSpec spec) {
-        for (CompatRequirement requirement : spec.requirements()) {
-            boolean available = switch (requirement) {
-                case MEKMM -> OptionalCompatClasses.hasMekmm();
-                case MEKE -> OptionalCompatClasses.hasMekanismExtras();
-                case EMEK -> OptionalCompatClasses.hasEvolvedMekanism();
-                case EMEKE -> OptionalCompatClasses.hasEvolvedMekanismExtras();
-                case MEKMM_LARGE_MACHINES -> OptionalCompatClasses.hasMekmmLargeMachines();
-                case MEKMM_ADVANCED_FACTORIES -> OptionalCompatClasses.hasMekmmAdvancedFactories();
-                case MEKE_MEKMM_FACTORIES -> OptionalCompatClasses.hasMekanismExtrasMoreMachineFactories();
-                case MEKE_ADVANCED_FACTORIES -> OptionalCompatClasses.hasMekanismExtrasAdvancedFactories();
-                case EMEKE_ADVANCED_FACTORIES -> OptionalCompatClasses.hasEvolvedMekanismExtrasAdvancedFactories();
-                case EMEKE_MEKMM_FACTORIES -> OptionalCompatClasses.hasEvolvedMekanismExtrasMoreMachineFactories();
-            };
-            if (!available) {
-                return false;
-            }
-        }
-        if (spec.provider() == CompatMod.EMEK && spec.tierId() != null
-                && spec.machine().isEvolvedMekanismFactory()) {
-            return OptionalCompatClasses.getEvolvedFactoryTier(spec.tierId()) != null;
-        }
-        if (spec.provider() == CompatMod.EMEKE && spec.tierId() != null) {
-            return OptionalCompatClasses.getEvolvedMekanismExtrasFactoryTier(spec.tierId()) != null;
-        }
-        return true;
+        return spec.provider() == CompatMod.MEKANISM && spec.requirements().isEmpty()
+                && switch (spec.machine().identity()) {
+                    // Only machines with an item/fluid profile or matching side-config ports.
+                    case FACTORY, ENRICHMENT_CHAMBER, CRUSHER, ENERGIZED_SMELTER, PRECISION_SAWMILL,
+                            OSMIUM_COMPRESSOR, COMBINER, METALLURGIC_INFUSER, PURIFICATION_CHAMBER,
+                            CHEMICAL_INJECTION_CHAMBER, PRESSURIZED_REACTION_CHAMBER, CHEMICAL_CRYSTALLIZER,
+                            CHEMICAL_DISSOLUTION_CHAMBER, CHEMICAL_OXIDIZER, CHEMICAL_WASHER,
+                            ROTARY_CONDENSENTRATOR, ELECTROLYTIC_SEPARATOR, FORMULAIC_ASSEMBLICATOR,
+                            NUTRITIONAL_LIQUIFIER, ANTIPROTONIC_NUCLEOSYNTHESIZER, PIGMENT_EXTRACTOR,
+                            PAINTING_MACHINE, OREDICTIONIFICATOR -> true;
+                    default -> false;
+                };
     }
 }

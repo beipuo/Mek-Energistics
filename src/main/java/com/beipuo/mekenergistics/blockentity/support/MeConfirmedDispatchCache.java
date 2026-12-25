@@ -56,7 +56,7 @@ final class MeConfirmedDispatchCache {
         waiting.clear();
         var available = new HashMap<AEKey, ArrayDeque<Slot>>();
         for (int i = 0; i < slots.length; i++) {
-            var stack = inventory.get(i).getStack();
+            var stack = inventory.get(i).asItemStack();
             var key = stack.isEmpty() ? null : AEItemKey.of(stack);
             if (key == null) { slots[i] = null; continue; }
             if (slots[i] == null || !key.equals(slots[i].definition)) slots[i] = new Slot(key);

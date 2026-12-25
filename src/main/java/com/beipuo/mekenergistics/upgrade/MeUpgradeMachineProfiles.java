@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import mekanism.common.registries.MekanismBlocks;
 import mekanism.common.tile.prefab.TileEntityElectricMachine;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Built-in profiles for Mekanism machines supported through upgrades. */
 public final class MeUpgradeMachineProfiles {
@@ -24,11 +24,11 @@ public final class MeUpgradeMachineProfiles {
                     tile -> new net.minecraft.world.item.ItemStack(MekanismBlocks.ENRICHMENT_CHAMBER),
                     tile -> MekanismBlocks.ENRICHMENT_CHAMBER.getTextComponent());
 
-    private static final Map<ResourceLocation, MeMekanismMachine> MACHINE_BY_BLOCK = buildMachineIndex();
+    private static final Map<Identifier, MeMekanismMachine> MACHINE_BY_BLOCK = buildMachineIndex();
 
     /** Resolves the profile for an existing Mekanism/compat electric machine block. */
     public static MeUpgradeMachineProfile<TileEntityElectricMachine> forTile(TileEntityElectricMachine tile) {
-        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(tile.getBlockState().getBlock());
+        Identifier id = BuiltInRegistries.BLOCK.getKey(tile.getBlockState().getBlock());
         MeMekanismMachine machine = MACHINE_BY_BLOCK.get(id);
         if (machine == null || machine.isFactory()) {
             return null;
@@ -42,9 +42,9 @@ public final class MeUpgradeMachineProfiles {
                 candidate -> candidate.getBlockState().getBlock().getName());
     }
 
-    private static Map<ResourceLocation, MeMekanismMachine> buildMachineIndex() {
-        Map<ResourceLocation, MeMekanismMachine> index = new ConcurrentHashMap<>();
-        CompatMachineCatalog.all()
+    private static Map<Identifier, MeMekanismMachine> buildMachineIndex() {
+        Map<Identifier, MeMekanismMachine> index = new ConcurrentHashMap<>();
+        CompatMachineCatalog.available()
                 .filter(spec -> !spec.machine().isFactory())
                 .forEach(spec -> index.put(spec.sourceBlockId(), spec.machine()));
         return Map.copyOf(index);

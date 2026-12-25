@@ -5,11 +5,13 @@ import com.beipuo.mekenergistics.blockentity.api.MeAeMachine;
 import com.beipuo.mekenergistics.blockentity.api.MeUpgradeableMachine;
 import com.beipuo.mekenergistics.upgrade.MePatternAutomationRuntimeHolder;
 import com.beipuo.mekenergistics.upgrade.MePatternAutomationRuntimes;
+import com.beipuo.mekenergistics.upgrade.MeUpgradePersistence;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeRecipeMachineRuntime;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwner;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IManagedGridNode;
 import appeng.api.util.AECableType;
+import com.mojang.serialization.MapCodec;
 import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.tile.base.TileEntityMekanism;
 import net.minecraft.core.BlockPos;
@@ -18,6 +20,8 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -67,7 +71,7 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
     }
 
     @Inject(method = "tickServer", at = @At(value = "INVOKE",
-            target = "Lmekanism/common/tile/base/TileEntityMekanism;onUpdateServer()Z"))
+            target = "Lmekanism/common/tile/base/TileEntityMekanism;onUpdateServer(Lnet/minecraft/server/level/ServerLevel;)Z"))
     private static void mekenergistics$refillLocalEnergyFromMe(Level level, BlockPos pos, BlockState state,
             TileEntityMekanism tile, CallbackInfo ci) {
         if (!(tile instanceof MeAeMachine machine)) {
@@ -96,20 +100,39 @@ public abstract class TileEntityMekanismMeUpgradeLifecycleMixin implements MePat
     }
 
     @Inject(method = "saveAdditional", at = @At("RETURN"))
-    private void mekenergistics$saveMeState(CompoundTag tag, HolderLookup.Provider registries, CallbackInfo ci) {
-        if ((Object) this instanceof MeUpgradeableMachine machine) {
-            machine.saveMeState(tag, registries);
+    private void mekenergistics$saveMeState(ValueOutput output, CallbackInfo ci) {
+        TileEntityMekanism tile = (TileEntityMekanism) (Object) this;
+        Level level = tile.getLevel();
+        if (tile instanceof MeUpgradeableMachine && level != null) {
+            CompoundTag state = MePatternSlotTransfer.saveMeState(tile, level.registryAccess());
+            if (!state.isEmpty()) {
+                output.store(MeUpgradePersistence.STATE_KEY, CompoundTag.CODEC, state);
+            }
         }
-        MePatternSlotTransfer.limitContainerList((TileEntityMekanism) (Object) this, tag, registries);
     }
 
     @Inject(method = "loadAdditional", at = @At("RETURN"))
-    private void mekenergistics$loadMeState(CompoundTag tag, HolderLookup.Provider registries, CallbackInfo ci) {
-        if ((Object) this instanceof MeUpgradeableMachine machine) {
-            machine.loadMeState(tag, registries);
-            if (machine.isMeUpgradeTarget() && machine instanceof MeUpgradeStateOwner owner) {
+    @SuppressWarnings("deprecation")
+    private void mekenergistics$loadMeState(ValueInput input, CallbackInfo ci) {
+        if ((Object) this instanceof MeUpgradeableMachine machine && machine.isMeUpgradeTarget()
+                && input.lookup() instanceof HolderLookup.Provider registries) {
+            // Before 26.4 ME tags were stored alongside Mekanism's own block entity data.
+            CompoundTag state = input.read(MeUpgradePersistence.STATE_KEY, CompoundTag.CODEC)
+                    .or(() -> input.read(MapCodec.assumeMapUnsafe(CompoundTag.CODEC)))
+                    .orElseGet(CompoundTag::new);
+            machine.loadMeState(state, registries);
+            if (machine instanceof MeUpgradeStateOwner owner) {
                 owner.getMeUpgradeContainer().migrateToNativeComponent();
             }
+        }
+    }
+
+    /** A chunk can deserialize before Mekanism binds its data pack upgrade registry. */
+    @Inject(method = "setLevel", at = @At("RETURN"))
+    private void mekenergistics$migrateLoadedUpgrades(Level level, CallbackInfo ci) {
+        if (!level.isClientSide() && (Object) this instanceof MeUpgradeableMachine machine
+                && machine.isMeUpgradeTarget() && machine instanceof MeUpgradeStateOwner owner) {
+            owner.getMeUpgradeContainer().migrateToNativeComponent();
         }
     }
 }

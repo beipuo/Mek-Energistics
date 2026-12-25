@@ -21,12 +21,11 @@ public final class ModNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("2");
+        PayloadRegistrar registrar = event.registrar("3");
         registrar.playToServer(CycleAeOutputModePacket.TYPE, CycleAeOutputModePacket.STREAM_CODEC, CycleAeOutputModePacket::handle);
         registrar.playToServer(RequestInterfaceConfigPacket.TYPE, RequestInterfaceConfigPacket.STREAM_CODEC, RequestInterfaceConfigPacket::handle);
         registrar.playToServer(SetInterfaceConfigPacket.TYPE, SetInterfaceConfigPacket.STREAM_CODEC, SetInterfaceConfigPacket::handle);
-        registrar.playToClient(InterfaceConfigSyncPacket.TYPE, InterfaceConfigSyncPacket.STREAM_CODEC,
-                InterfaceConfigSyncPacket::handle);
+        registrar.playToClient(InterfaceConfigSyncPacket.TYPE, InterfaceConfigSyncPacket.STREAM_CODEC);
         registrar.playToServer(SetAeOutputModePacket.TYPE, SetAeOutputModePacket.STREAM_CODEC, SetAeOutputModePacket::handle);
         registrar.playToServer(SetPatternTerminalNamePacket.TYPE, SetPatternTerminalNamePacket.STREAM_CODEC, SetPatternTerminalNamePacket::handle);
         registrar.playToServer(SetPassiveCraftingSettingsPacket.TYPE, SetPassiveCraftingSettingsPacket.STREAM_CODEC, SetPassiveCraftingSettingsPacket::handle);
@@ -34,7 +33,7 @@ public final class ModNetwork {
         registrar.playToServer(SetPassiveReservePacket.TYPE, SetPassiveReservePacket.STREAM_CODEC, SetPassiveReservePacket::handle);
         registrar.playToServer(SetInterfaceAutoCraftingPacket.TYPE, SetInterfaceAutoCraftingPacket.STREAM_CODEC, SetInterfaceAutoCraftingPacket::handle);
         registrar.playToServer(RequestAutomationStatusPacket.TYPE, RequestAutomationStatusPacket.STREAM_CODEC, RequestAutomationStatusPacket::handle);
-        registrar.playToClient(AutomationStatusPacket.TYPE, AutomationStatusPacket.STREAM_CODEC, AutomationStatusPacket::handle);
+        registrar.playToClient(AutomationStatusPacket.TYPE, AutomationStatusPacket.STREAM_CODEC);
         registrar.playToServer(SetTerminalVisibilityPacket.TYPE, SetTerminalVisibilityPacket.STREAM_CODEC, SetTerminalVisibilityPacket::handle);
     }
 }

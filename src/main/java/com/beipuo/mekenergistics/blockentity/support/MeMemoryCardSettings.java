@@ -23,7 +23,8 @@ import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.util.Prediction;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -45,18 +46,18 @@ public final class MeMemoryCardSettings {
     private MeMemoryCardSettings() {
     }
 
-    public static ItemInteractionResult use(ItemStack heldItem, Level level, Player player, BlockEntity blockEntity) {
+    public static InteractionResult use(ItemStack heldItem, Level level, Player player, BlockEntity blockEntity) {
         if (!(heldItem.getItem() instanceof IMemoryCard memoryCard) || !(blockEntity instanceof PatternContainer patternContainer)) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.PASS;
         }
         if (!isMePatternContainer(patternContainer)) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.PASS;
         }
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             // Exporting copies every encoded pattern and importing overwrites them, so a memory
             // card must respect Mekanism's private/trusted machine security like the GUI does.
             if (!IBlockSecurityUtils.INSTANCE.canAccessOrDisplayError(player, level, blockEntity.getBlockPos(), blockEntity)) {
-                return ItemInteractionResult.FAIL;
+                return InteractionResult.FAIL;
             }
             if (InteractionUtil.isInAlternateUseMode(player)) {
                 DataComponentMap settings = exportSettings(patternContainer);
@@ -75,7 +76,7 @@ public final class MeMemoryCardSettings {
                 }
             }
         }
-        return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        return level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
     }
 
     private static DataComponentMap exportSettings(PatternContainer patternContainer) {
@@ -216,11 +217,13 @@ public final class MeMemoryCardSettings {
         if (value == null) {
             return null;
         }
-        try {
-            return AeOutputMode.valueOf(value);
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
+        return switch (value) {
+            case "BOTH", "ITEMS" -> AeOutputMode.ITEMS;
+            case "CHEMICALS", "NONE" -> AeOutputMode.NONE;
+            case "ALL", "ITEMS_FLUIDS" -> AeOutputMode.ITEMS_FLUIDS;
+            case "CHEMICALS_FLUIDS", "FLUIDS" -> AeOutputMode.FLUIDS;
+            default -> null;
+        };
     }
 
     static Boolean parseBoolean(String value) {
@@ -290,12 +293,12 @@ public final class MeMemoryCardSettings {
                     || pattern.is(AEItems.BLANK_PATTERN.asItem())) {
                 blankPatternCount += pattern.getCount();
             } else {
-                player.getInventory().placeItemBackInInventory(pattern);
+                player.getInventory().placeItemBackInInventory(pattern, Prediction.SERVER_ONLY);
             }
             patternInventory.setItemDirect(slot, ItemStack.EMPTY);
         }
         if (blankPatternCount > 0) {
-            player.getInventory().placeItemBackInInventory(AEItems.BLANK_PATTERN.stack(blankPatternCount), false);
+            player.getInventory().placeItemBackInInventory(AEItems.BLANK_PATTERN.stack(blankPatternCount), false, Prediction.SERVER_ONLY);
         }
     }
 

@@ -14,7 +14,8 @@ import com.beipuo.mekenergistics.upgrade.MeUpgradeRecipeMachineRuntime;
 import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwner;
 import java.util.List;
 import mekanism.api.IContentsListener;
-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+import mekanism.api.inventory.IInventorySlot;
+import mekanism.common.capabilities.holder.container.IContainerHolder;
 import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.tile.machine.TileEntityFormulaicAssemblicator;
 import net.minecraft.core.HolderLookup;
@@ -36,7 +37,7 @@ public abstract class FormulaicAssemblicatorMeUpgradeMixin implements MeUpgradea
     }
     @Unique private MeUpgradeRecipeMachineRuntime mekenergistics$runtime() {
         if (this.mekenergistics$runtime == null) {
-            this.mekenergistics$runtime = new MeUpgradeRecipeMachineRuntime(mekenergistics$tile(), AeOutputMode.BOTH);
+            this.mekenergistics$runtime = new MeUpgradeRecipeMachineRuntime(mekenergistics$tile(), AeOutputMode.ITEMS);
         }
         return this.mekenergistics$runtime;
     }
@@ -86,7 +87,7 @@ public abstract class FormulaicAssemblicatorMeUpgradeMixin implements MeUpgradea
 
     @Inject(method = "getInitialInventory", at = @At("RETURN"), cancellable = true)
     private void mekenergistics$addPatternSlots(IContentsListener listener,
-            CallbackInfoReturnable<@NotNull IInventorySlotHolder> cir) {
+            CallbackInfoReturnable<@NotNull IContainerHolder<IInventorySlot>> cir) {
         if (isMeUpgradeTarget()) cir.setReturnValue(
                 mekenergistics$runtime().withPatternSlots(cir.getReturnValue(), listener));
     }

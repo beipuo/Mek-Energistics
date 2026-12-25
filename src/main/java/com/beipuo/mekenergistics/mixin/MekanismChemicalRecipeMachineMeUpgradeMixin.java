@@ -13,22 +13,8 @@ import com.beipuo.mekenergistics.upgrade.MeUpgradeStateOwner;
 import com.beipuo.mekenergistics.upgrade.MekanismChemicalUpgradeProfiles;
 import java.util.List;
 import mekanism.api.IContentsListener;
-import mekanism.api.recipes.ChemicalChemicalToChemicalRecipe;
-import mekanism.api.recipes.ChemicalCrystallizerRecipe;
-import mekanism.api.recipes.ChemicalDissolutionRecipe;
-import mekanism.api.recipes.ChemicalToChemicalRecipe;
-import mekanism.api.recipes.ElectrolysisRecipe;
-import mekanism.api.recipes.FluidChemicalToChemicalRecipe;
-import mekanism.api.recipes.ItemStackToChemicalRecipe;
-import mekanism.api.recipes.ItemStackChemicalToItemStackRecipe;
-import mekanism.api.recipes.MekanismRecipe;
-import mekanism.api.recipes.NucleosynthesizingRecipe;
-import mekanism.api.recipes.PressurizedReactionRecipe;
-import mekanism.api.recipes.RotaryRecipe;
-import mekanism.api.recipes.basic.BasicItemStackToFluidOptionalItemRecipe;
-import mekanism.api.recipes.cache.CachedRecipe;
-import mekanism.common.capabilities.energy.MachineEnergyContainer;
-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+import mekanism.api.inventory.IInventorySlot;
+import mekanism.common.capabilities.holder.container.IContainerHolder;
 import mekanism.common.inventory.container.MekanismContainer;
 import mekanism.common.tile.base.TileEntityMekanism;
 import mekanism.common.tile.machine.TileEntityAntiprotonicNucleosynthesizer;
@@ -70,7 +56,7 @@ public abstract class MekanismChemicalRecipeMachineMeUpgradeMixin implements MeU
     @Unique
     private MeUpgradeRecipeMachineRuntime mekenergistics$runtime() {
         if (this.mekenergistics$runtime == null) {
-            this.mekenergistics$runtime = new MeUpgradeRecipeMachineRuntime(mekenergistics$tile(), AeOutputMode.BOTH);
+            this.mekenergistics$runtime = new MeUpgradeRecipeMachineRuntime(mekenergistics$tile(), AeOutputMode.ITEMS);
         }
         return this.mekenergistics$runtime;
     }
@@ -126,57 +112,14 @@ public abstract class MekanismChemicalRecipeMachineMeUpgradeMixin implements MeU
     @Inject(method = "getInitialInventory", at = @At("RETURN"), cancellable = true)
     private void mekenergistics$addPatternSlots(IContentsListener listener, IContentsListener recipeCacheListener,
             IContentsListener recipeCacheUnpauseListener,
-            CallbackInfoReturnable<@NotNull IInventorySlotHolder> cir) {
+            CallbackInfoReturnable<@NotNull IContainerHolder<IInventorySlot>> cir) {
         if (isMeUpgradeTarget()) cir.setReturnValue(
                 mekenergistics$runtime().withPatternSlots(cir.getReturnValue(), recipeCacheListener));
     }
 
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/NucleosynthesizingRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapNucleosynthesizing(NucleosynthesizingRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<NucleosynthesizingRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/ChemicalCrystallizerRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapCrystallizing(ChemicalCrystallizerRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<ChemicalCrystallizerRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/ChemicalDissolutionRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapDissolving(ChemicalDissolutionRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<ChemicalDissolutionRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/ChemicalChemicalToChemicalRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapChemicalChemical(ChemicalChemicalToChemicalRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<ChemicalChemicalToChemicalRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/ItemStackToChemicalRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapItemChemical(ItemStackToChemicalRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<ItemStackToChemicalRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/ItemStackChemicalToItemStackRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapPainting(ItemStackChemicalToItemStackRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<ItemStackChemicalToItemStackRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/FluidChemicalToChemicalRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapWashing(FluidChemicalToChemicalRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<FluidChemicalToChemicalRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/ElectrolysisRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapElectrolysis(ElectrolysisRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<ElectrolysisRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/ChemicalToChemicalRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapChemical(ChemicalToChemicalRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<ChemicalToChemicalRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/basic/BasicItemStackToFluidOptionalItemRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapLiquifying(BasicItemStackToFluidOptionalItemRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<BasicItemStackToFluidOptionalItemRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/PressurizedReactionRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapReaction(PressurizedReactionRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<PressurizedReactionRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-    @Inject(method = "createNewCachedRecipe(Lmekanism/api/recipes/RotaryRecipe;I)Lmekanism/api/recipes/cache/CachedRecipe;", at = @At("RETURN"), cancellable = true, require = 0)
-    private void mekenergistics$wrapRotary(RotaryRecipe recipe, int index, CallbackInfoReturnable<CachedRecipe<RotaryRecipe>> cir) { mekenergistics$wrapEnergy(cir); }
-
     @Override
     public Object getPatternIoVariant() {
         return mekenergistics$tile() instanceof TileEntityRotaryCondensentrator rotary ? rotary.getMode() : null;
-    }
-
-    @Unique
-    private <RECIPE extends MekanismRecipe<?>> void mekenergistics$wrapEnergy(CallbackInfoReturnable<CachedRecipe<RECIPE>> cir) {
-        MachineEnergyContainer<?> energyContainer = mekenergistics$energyContainer();
-        if (energyContainer != null) {
-            cir.setReturnValue(mekenergistics$runtime().wrapEnergy(energyContainer, cir.getReturnValue()));
-        }
-    }
-
-    @Unique
-    private MachineEnergyContainer<?> mekenergistics$energyContainer() {
-        for (var energyContainer : mekenergistics$tile().getEnergyContainers(null)) {
-            if (energyContainer instanceof MachineEnergyContainer<?> machineEnergyContainer) {
-                return machineEnergyContainer;
-            }
-        }
-        return null;
     }
 
     @Inject(method = "onUpdateServer", at = @At("RETURN"), cancellable = true)

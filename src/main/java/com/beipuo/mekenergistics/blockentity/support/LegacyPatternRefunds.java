@@ -9,7 +9,6 @@ import java.util.function.ToLongFunction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 
 /** Persistent return queue shared by manual refunds and ingredients recovered from old saves. */
 final class LegacyPatternRefunds {
@@ -48,7 +47,7 @@ final class LegacyPatternRefunds {
         ListTag balances = new ListTag();
         for (RefundBalance balance : this.refunds) {
             CompoundTag saved = new CompoundTag();
-            saved.put("Key", GenericStack.writeTag(registries, new GenericStack(balance.key(), 1)));
+            saved.put("Key", MeStorageTags.writeStack(registries, new GenericStack(balance.key(), 1)));
             saved.putString("Amount", balance.amount().toString());
             balances.add(saved);
         }
@@ -64,28 +63,28 @@ final class LegacyPatternRefunds {
     void load(CompoundTag tag, HolderLookup.Provider registries) {
         this.refunds.clear();
         this.quarantined.clear();
-        ListTag invalid = tag.getList(TAG_QUARANTINE, Tag.TAG_COMPOUND);
-        for (int i = 0; i < invalid.size(); i++) this.quarantined.add(invalid.getCompound(i).copy());
-        ListTag balances = tag.getList(TAG_REFUNDS, Tag.TAG_COMPOUND);
+        ListTag invalid = tag.getListOrEmpty(TAG_QUARANTINE);
+        for (int i = 0; i < invalid.size(); i++) this.quarantined.add(invalid.getCompoundOrEmpty(i).copy());
+        ListTag balances = tag.getListOrEmpty(TAG_REFUNDS);
         for (int i = 0; i < balances.size(); i++) {
-            CompoundTag saved = balances.getCompound(i);
+            CompoundTag saved = balances.getCompoundOrEmpty(i);
             try {
-                GenericStack key = GenericStack.readTag(registries, saved.getCompound("Key"));
-                BigInteger amount = new BigInteger(saved.getString("Amount"));
+                GenericStack key = MeStorageTags.readStack(registries, saved.getCompoundOrEmpty("Key"));
+                BigInteger amount = new BigInteger(saved.getStringOr("Amount", ""));
                 if (key == null || amount.signum() <= 0) throw new IllegalArgumentException();
                 this.refunds.add(new RefundBalance(key.what(), amount));
             } catch (RuntimeException ex) { this.quarantined.add(saved.copy()); }
         }
-        ListTag pending = tag.getList(TAG_PENDING, Tag.TAG_COMPOUND);
+        ListTag pending = tag.getListOrEmpty(TAG_PENDING);
         for (int i = 0; i < pending.size(); i++) {
-            CompoundTag saved = pending.getCompound(i);
+            CompoundTag saved = pending.getCompoundOrEmpty(i);
             try {
-                long copies = saved.getLong("Remaining");
-                ListTag inputs = saved.getList("Inputs", Tag.TAG_COMPOUND);
+                long copies = saved.getLongOr("Remaining", 0L);
+                ListTag inputs = saved.getListOrEmpty("Inputs");
                 if (copies <= 0 || inputs.isEmpty()) throw new IllegalArgumentException();
                 List<RefundBalance> decoded = new ArrayList<>();
                 for (int j = 0; j < inputs.size(); j++) {
-                    GenericStack input = GenericStack.readTag(registries, inputs.getCompound(j).getCompound("Input"));
+                    GenericStack input = MeStorageTags.readStack(registries, inputs.getCompoundOrEmpty(j).getCompoundOrEmpty("Input"));
                     if (input == null || input.amount() <= 0) throw new IllegalArgumentException();
                     decoded.add(new RefundBalance(input.what(), BigInteger.valueOf(input.amount()).multiply(BigInteger.valueOf(copies))));
                 }

@@ -37,6 +37,7 @@ import com.beipuo.mekenergistics.upgrade.MeMachineMode;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingDispatcher;
 import com.beipuo.mekenergistics.upgrade.MePassiveCraftingSettings;
 import com.beipuo.mekenergistics.upgrade.MePassiveOrder;
+import com.beipuo.mekenergistics.upgrade.MePatternAutomationProfiles;
 import java.util.BitSet;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -45,20 +46,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiFunction;
-import java.util.function.BooleanSupplier;
-import me.ramidzkh.mekae2.ae2.MekanismKey;
-import mekanism.api.Action;
-import mekanism.api.chemical.ChemicalStack;
-import mekanism.api.chemical.IChemicalTank;
-import mekanism.api.energy.IEnergyContainer;
-import mekanism.api.fluid.IExtendedFluidTank;
+import mekanism.api.fluid.IFluidTank;
 import mekanism.api.inventory.IInventorySlot;
-import mekanism.common.capabilities.holder.slot.IInventorySlotHolder;
+import mekanism.common.capabilities.holder.container.IContainerHolder;
 import mekanism.common.inventory.slot.BasicInventorySlot;
-import mekanism.common.inventory.slot.InputInventorySlot;
-import mekanism.common.inventory.slot.chemical.ChemicalInventorySlot;
 import mekanism.common.tile.base.TileEntityMekanism;
-import java.util.function.Predicate;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -329,8 +321,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         if (inputBuffer.occupied()) {
             return mode == Actionable.SIMULATE ? Math.min(amount, inputBuffer.space(key)) : 0;
         }
-        long accepted = patternInputLayout().supply(key, amount, amount, null,
-                mode == Actionable.SIMULATE ? Action.SIMULATE : Action.EXECUTE);
+        long accepted = patternInputLayout().supply(key, amount, amount, null, mode);
         if (mode == Actionable.MODULATE && accepted > 0) {
             dispatchCache.cancelPending();
             owner.saveChanges();
@@ -423,15 +414,8 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         if (this.cachedSuppliedKeys != null) {
             return this.cachedSuppliedKeys;
         }
-        Set<AEKey> keys = new HashSet<>(this.interfaceStock.config().keys());
-        for (AEKey key : List.copyOf(keys)) {
-            GenericStack converted = conversion(key);
-            if (converted != null) {
-                keys.add(converted.what());
-            }
-        }
-        this.cachedSuppliedKeys = keys;
-        return keys;
+        this.cachedSuppliedKeys = Set.copyOf(this.interfaceStock.config().keys());
+        return this.cachedSuppliedKeys;
     }
 
     /** Everything that shares the inputs while patterns run beside the interface; null otherwise. */
@@ -560,7 +544,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         }
     }
 
-    public final IInventorySlotHolder withPatternSlots(IInventorySlotHolder original) {
+    public final IContainerHolder<IInventorySlot> withPatternSlots(IContainerHolder<IInventorySlot> original) {
         if (original instanceof MePatternSlotInventoryHolder) {
             return original;
         }
@@ -658,7 +642,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         return this.nodeLifecycle.getGrid();
     }
 
-    /** Refills every local FE buffer before Mekanism evaluates machine work for this tick. */
+    /** Refills the host's FE buffer before Mekanism evaluates machine work for this tick. */
     public final void refillLocalEnergyBuffers() {
         if (isInterfaceOnly()) {
             return;
@@ -667,9 +651,9 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         if (grid == null) {
             return;
         }
-        for (IEnergyContainer energyContainer : this.ownerTile.getEnergyContainers(null)) {
-            MeNetworkEnergyHelper.refillLocalEnergy(energyContainer, grid, this.actionSource);
-        }
+        var host = MePatternAutomationProfiles.resolveHost(this.ownerTile);
+        var buffer = host != null && host.meSupportsPatternAutomation() ? host.meEnergyContainer() : null;
+        MeNetworkEnergyHelper.refillLocalEnergy(buffer != null ? buffer : this.ownerTile.getEnergyContainer(), grid);
     }
 
     public final MePassiveCraftingSettings getPassiveCraftingSettings() {
@@ -732,7 +716,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
 
     public final boolean canRemovePatternProvider() {
         return !inputBuffer.occupied() && !legacyRefunds.hasSavedData() && !this.nodeLifecycle.hasProviderWork()
-                && this.patternSlots.stream().allMatch(slot -> slot.getStack().isEmpty());
+                && this.patternSlots.stream().allMatch(IInventorySlot::isEmpty);
     }
 
     /** Items held outside the machine's own inventory, which a plain block drop would not carry. */
@@ -751,13 +735,10 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         return isInterfaceMode() && (!this.interfaceStock.isEmpty()
                 || this.interfaceStock.config().hasConfiguredSlots()
                 || this.interfaceStock.crafting().hasOrders()
-                || isInterfaceOnly() && hasOutputBacklog(AeOutputMode.ALL, returnedOutputPorts()));
+                || isInterfaceOnly() && hasOutputBacklog(AeOutputMode.ITEMS_FLUIDS, returnedOutputPorts()));
     }
 
-    /**
-     * Outputs that return to ME. An infuser lists its chemical tank as an output too, for converting
-     * items to chemicals; while the interface feeds that tank, emptying it would undo the supply.
-     */
+    /** Never empty a shared slot or tank while the interface is supplying it. */
     private List<? extends MeOutputPort> returnedOutputPorts() {
         List<? extends MeOutputPort> outputs = patternOutputPorts();
         if (!isInterfaceMode()) {
@@ -779,7 +760,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         }
         boolean changed = this.interfaceStock.process(getGrid(), this.ownerTile.getLevel(), patternInputLayout(),
                 isEnabledByRedstone(), keysBesideSupply());
-        return isInterfaceOnly() && drainOutputPorts(AeOutputMode.ALL, returnedOutputPorts()) || changed;
+        return isInterfaceOnly() && drainOutputPorts(AeOutputMode.ITEMS_FLUIDS, returnedOutputPorts()) || changed;
     }
 
     public final void setPassiveCraftingSettings(int intervalTicks, long multiplier) {
@@ -843,7 +824,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         if (!getMainNode().isActive()) {
             return MeAutomationStatus.of(MeAutomationStatus.Kind.OFFLINE);
         }
-        AeOutputMode mode = isInterfaceOnly() ? AeOutputMode.ALL : effectiveOutputMode();
+        AeOutputMode mode = isInterfaceOnly() ? AeOutputMode.ITEMS_FLUIDS : effectiveOutputMode();
         for (MeOutputPort output : returnedOutputPorts()) {
             AEKey key = output.amount() > 0 ? output.key() : null;
             if (key != null && outputModeAllows(mode, key) && getNetworkStorage(getGrid())
@@ -858,7 +839,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     private boolean processPassiveCrafting(int cards) {
         // A machine switched off by its redstone setting must not keep pulling inputs.
         if (!isEnabledByRedstone() || !passiveCraftingSettings.tick() || this.ownerTile.getLevel() == null
-                || this.ownerTile.getLevel().isClientSide || isPatternBusy()) {
+                || this.ownerTile.getLevel().isClientSide() || isPatternBusy()) {
             return false;
         }
         IGrid grid = getGrid();
@@ -909,11 +890,6 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             }
 
             @Override
-            public GenericStack conversion(AEKey item) {
-                return AbstractMeAeSupport.this.conversion(item);
-            }
-
-            @Override
             public boolean canPay(KeyCounter[] inputs) {
                 return !MekEnergisticsConfig.passiveCraftingUsesEnergy() || MePoweredStorage.canPay(energy, inputs);
             }
@@ -943,37 +919,21 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         };
     }
 
-    /** The chemical one item turns into inside the machine, or null. */
-    @Nullable
-    private GenericStack conversion(AEKey item) {
-        ChemicalStack chemical = item instanceof AEItemKey key && this.ownerTile.canHandleChemicals()
-                ? ChemicalInventorySlot.getPotentialConversion(this.ownerTile.getLevel(), key.toStack(1))
-                : ChemicalStack.EMPTY;
-        return chemical.isEmpty() ? null : new GenericStack(MekanismKey.of(chemical), chemical.getAmount());
-    }
-
     /** Everything in the machine's own slots and tanks: inputs being processed and finished outputs. */
     private KeyCounter machineContents() {
         KeyCounter contents = new KeyCounter();
         if (this.ownerTile.hasInventory()) {
             for (IInventorySlot slot : MePatternSlotTransfer.machineSlots(this.ownerTile,
-                    this.ownerTile.getInventorySlots(null))) {
+                    this.ownerTile.getInventorySlots())) {
                 if (!slot.isEmpty()) {
-                    contents.add(AEItemKey.of(slot.getStack()), slot.getCount());
-                }
-            }
-        }
-        if (this.ownerTile.canHandleChemicals()) {
-            for (IChemicalTank tank : this.ownerTile.getChemicalTanks(null)) {
-                if (!tank.isEmpty()) {
-                    contents.add(MekanismKey.of(tank.getStack()), tank.getStored());
+                    contents.add(AEItemKey.of(slot.resource()), slot.amountAsLong());
                 }
             }
         }
         if (this.ownerTile.canHandleFluid()) {
-            for (IExtendedFluidTank tank : this.ownerTile.getFluidTanks(null)) {
+            for (IFluidTank tank : this.ownerTile.getFluidTanks()) {
                 if (!tank.isEmpty()) {
-                    contents.add(AEFluidKey.of(tank.getFluid()), tank.getFluidAmount());
+                    contents.add(AEFluidKey.of(tank.resource()), tank.amountAsLong());
                 }
             }
         }
@@ -1017,7 +977,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     private static boolean outputModeAllows(
             AeOutputMode mode, AEKey key) {
         return key instanceof AEItemKey ? mode.items()
-                : key instanceof AEFluidKey ? mode.fluids() : mode.chemicals();
+                : key instanceof AEFluidKey && mode.fluids();
     }
 
     public final void alertAeTicker() {
@@ -1057,7 +1017,7 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
             published.forEach(this::addPattern);
         } else {
             for (BasicInventorySlot patternSlot : this.patternSlots) {
-                ItemStack stack = patternSlot.getStack();
+                ItemStack stack = patternSlot.asItemStack();
                 if (stack.isEmpty()) continue;
                 IPatternDetails pattern = MePatternDecodeHelper.safeDecode(stack, this.ownerTile.getLevel(),
                         this.ownerTile.getBlockPos(), patternOwnerName());
@@ -1133,17 +1093,14 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         this.interfaceStock.save(tag, registries);
         tag.putBoolean(TAG_TERMINAL_VISIBLE, this.visibleInPatternAccessTerminal);
         tag.remove(TAG_PATTERN_TERMINAL_NAME);
-        saveNode(tag);
+        saveNode(tag, registries);
     }
 
     public final void saveSlots(CompoundTag tag, HolderLookup.Provider registries) {
-        tag.putInt(TAG_PATTERN_SCHEMA, AE_PATTERN_SCHEMA);
-        for (int i = 0; i < this.patternSlots.size(); i++) {
-            tag.put(TAG_PATTERN_SLOT_PREFIX + i, this.patternSlots.get(i).serializeNBT(registries));
-        }
+        savePatternSlots(this.patternSlots, tag, registries);
         // Slots beyond the current page count are hidden, not deleted: write them back verbatim
         // so lowering the patternPages config never destroys encoded patterns.
-        for (String key : this.hiddenPatternSlotTags.getAllKeys()) {
+        for (String key : this.hiddenPatternSlotTags.keySet()) {
             if (!tag.contains(key)) {
                 tag.put(key, this.hiddenPatternSlotTags.get(key).copy());
             }
@@ -1157,10 +1114,10 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     private final CompoundTag hiddenPatternSlotTags = new CompoundTag();
 
     private void retainHiddenPatternSlots(CompoundTag tag) {
-        for (String key : java.util.Set.copyOf(this.hiddenPatternSlotTags.getAllKeys())) {
+        for (String key : java.util.Set.copyOf(this.hiddenPatternSlotTags.keySet())) {
             this.hiddenPatternSlotTags.remove(key);
         }
-        for (String key : tag.getAllKeys()) {
+        for (String key : tag.keySet()) {
             if (!key.startsWith(TAG_PATTERN_SLOT_PREFIX)) {
                 continue;
             }
@@ -1186,17 +1143,17 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     }
 
     public final void load(CompoundTag tag, HolderLookup.Provider registries) {
-        this.patternPriority = tag.getInt("PatternPriority");
+        this.patternPriority = tag.getIntOr("PatternPriority", 0);
         this.passiveCraftingSettings.load(tag, registries);
         this.interfaceStock.load(tag, registries);
         forgetSuppliedKeys();
-        this.visibleInPatternAccessTerminal = !tag.contains(TAG_TERMINAL_VISIBLE) || tag.getBoolean(TAG_TERMINAL_VISIBLE);
-        this.patternTerminalName = MePatternTerminalNames.migrateLegacy(this.ownerTile, tag.getString(TAG_PATTERN_TERMINAL_NAME));
-        loadNode(tag);
+        this.visibleInPatternAccessTerminal = tag.getBooleanOr(TAG_TERMINAL_VISIBLE, true);
+        this.patternTerminalName = MePatternTerminalNames.migrateLegacy(this.ownerTile, tag.getStringOr(TAG_PATTERN_TERMINAL_NAME, ""));
+        loadNode(tag, registries);
     }
 
     public final void loadSlots(CompoundTag tag, HolderLookup.Provider registries) {
-        boolean migrated = tag.getInt(TAG_PATTERN_SCHEMA) < AE_PATTERN_SCHEMA;
+        boolean migrated = tag.getIntOr(TAG_PATTERN_SCHEMA, 0) < AE_PATTERN_SCHEMA;
         BitSet storedByMekanism = MePatternSlotTransfer.patternsInContainerList(this.ownerTile, tag);
         retainHiddenPatternSlots(tag);
         // The cache is rebuilt once below instead of after every restored slot.
@@ -1205,11 +1162,11 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
         try {
             for (int i = 0; i < this.patternSlots.size(); i++) {
                 if (tag.contains(TAG_PATTERN_SLOT_PREFIX + i)) {
-                    CompoundTag slotTag = tag.getCompound(TAG_PATTERN_SLOT_PREFIX + i);
+                    CompoundTag slotTag = tag.getCompoundOrEmpty(TAG_PATTERN_SLOT_PREFIX + i);
                     // Up to 3.1.0 some Evolved Mekanism based machines saved these tags from slots
                     // the player never saw; the real patterns are only in Mekanism's own list.
                     if (!slotTag.isEmpty() || !storedByMekanism.get(i)) {
-                        this.patternSlots.get(i).deserializeNBT(registries, slotTag);
+                        MeStorageTags.readPattern(registries, slotTag, this.patternSlots.get(i));
                     }
                 }
             }
@@ -1244,28 +1201,25 @@ public abstract class AbstractMeAeSupport<O extends MePatternIoOwner> {
     }
 
     static void loadLegacyInventory(List<BasicInventorySlot> slots, CompoundTag tag, HolderLookup.Provider registries, int offset) {
-        if (!tag.contains("Inventory", CompoundTag.TAG_LIST)) {
-            return;
-        }
-        ListTag inventory = tag.getList("Inventory", CompoundTag.TAG_COMPOUND);
+        ListTag inventory = tag.getListOrEmpty("Inventory");
         for (int i = 0; i < slots.size() && i + offset < inventory.size(); i++) {
-            slots.get(i).deserializeNBT(registries, inventory.getCompound(i + offset));
+            MeStorageTags.readPattern(registries, inventory.getCompoundOrEmpty(i + offset), slots.get(i));
         }
     }
 
     static void savePatternSlots(List<BasicInventorySlot> slots, CompoundTag tag, HolderLookup.Provider registries) {
         tag.putInt(TAG_PATTERN_SCHEMA, AE_PATTERN_SCHEMA);
         for (int i = 0; i < slots.size(); i++) {
-            tag.put(TAG_PATTERN_SLOT_PREFIX + i, slots.get(i).serializeNBT(registries));
+            tag.put(TAG_PATTERN_SLOT_PREFIX + i, MeStorageTags.writePattern(registries, slots.get(i)));
         }
     }
 
-    protected final void saveNode(CompoundTag tag) {
-        this.nodeLifecycle.saveNode(tag);
+    protected final void saveNode(CompoundTag tag, HolderLookup.Provider registries) {
+        this.nodeLifecycle.saveNode(tag, registries);
     }
 
-    protected final void loadNode(CompoundTag tag) {
-        this.nodeLifecycle.loadNode(tag);
+    protected final void loadNode(CompoundTag tag, HolderLookup.Provider registries) {
+        this.nodeLifecycle.loadNode(tag, registries);
     }
 
     static final class CraftingUpdateState extends MeAeNodeLifecycle.CraftingUpdateState {

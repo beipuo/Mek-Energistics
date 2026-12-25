@@ -1,68 +1,48 @@
 package com.beipuo.mekenergistics.upgrade;
 
-import mekanism.api.Upgrade;
+import com.beipuo.mekenergistics.MekEnergistics;
+import mekanism.api.MekanismRegistries;
+import mekanism.api.upgrade.IUpgradeHelper;
+import mekanism.api.upgrade.Upgrade;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
-/** Access to the three Mekanism upgrade enum entries owned by this mod. */
+/** Only keys are global. Upgrade holders belong to the current world's data pack registry. */
 public final class MeMekanismUpgrades {
-    public static final String PATTERN_PROVIDER_NAME = "me_pattern_provider";
-    public static final String PASSIVE_CRAFTING_NAME = "me_passive_crafting";
-    public static final String OUTPUT_INTERFACE_NAME = "me_output_interface";
-
     private MeMekanismUpgrades() {
     }
 
-    /*
-     * The three entries are appended to Mekanism's Upgrade enum by a mixin during Upgrade's static
-     * initializer, so they exist as soon as Upgrade is usable. Resolving them by name on every call
-     * was a hash lookup on hot paths (upgrade counts are read several times per machine per tick);
-     * resolve once and keep the constants.
-     */
-    private static volatile Upgrade patternProvider;
-    private static volatile Upgrade passiveCrafting;
-    private static volatile Upgrade outputInterface;
-
-    public static Upgrade patternProvider() {
-        Upgrade upgrade = patternProvider;
-        if (upgrade == null) {
-            patternProvider = upgrade = Upgrade.valueOf("ME_PATTERN_PROVIDER");
-        }
-        return upgrade;
+    private static ResourceKey<Upgrade> key(MeUpgradeType type) {
+        return ResourceKey.create(MekanismRegistries.Keys.UPGRADES,
+                Identifier.fromNamespaceAndPath(MekEnergistics.MODID, type.getSerializedName()));
     }
 
-    public static Upgrade passiveCrafting() {
-        Upgrade upgrade = passiveCrafting;
-        if (upgrade == null) {
-            passiveCrafting = upgrade = Upgrade.valueOf("ME_PASSIVE_CRAFTING");
-        }
-        return upgrade;
-    }
+    private static final ResourceKey<Upgrade> PATTERN_PROVIDER = key(MeUpgradeType.PATTERN_PROVIDER);
+    private static final ResourceKey<Upgrade> PASSIVE_CRAFTING = key(MeUpgradeType.PASSIVE_CRAFTING);
+    private static final ResourceKey<Upgrade> OUTPUT_INTERFACE = key(MeUpgradeType.OUTPUT_INTERFACE);
 
-    public static Upgrade outputInterface() {
-        Upgrade upgrade = outputInterface;
-        if (upgrade == null) {
-            outputInterface = upgrade = Upgrade.valueOf("ME_OUTPUT_INTERFACE");
-        }
-        return upgrade;
-    }
-
-    public static Upgrade forType(MeUpgradeType type) {
+    public static ResourceKey<Upgrade> forType(MeUpgradeType type) {
         return switch (type) {
-            case PATTERN_PROVIDER -> patternProvider();
-            case PASSIVE_CRAFTING -> passiveCrafting();
-            case OUTPUT_INTERFACE -> outputInterface();
+            case PATTERN_PROVIDER -> PATTERN_PROVIDER;
+            case PASSIVE_CRAFTING -> PASSIVE_CRAFTING;
+            case OUTPUT_INTERFACE -> OUTPUT_INTERFACE;
         };
     }
 
-    public static MeUpgradeType toType(Upgrade upgrade) {
-        if (upgrade == patternProvider()) {
-            return MeUpgradeType.PATTERN_PROVIDER;
-        }
-        if (upgrade == passiveCrafting()) {
-            return MeUpgradeType.PASSIVE_CRAFTING;
-        }
-        if (upgrade == outputInterface()) {
-            return MeUpgradeType.OUTPUT_INTERFACE;
-        }
+    public static @Nullable MeUpgradeType toType(@Nullable Holder<Upgrade> upgrade) {
+        if (upgrade == null) return null;
+        if (upgrade.is(PATTERN_PROVIDER)) return MeUpgradeType.PATTERN_PROVIDER;
+        if (upgrade.is(PASSIVE_CRAFTING)) return MeUpgradeType.PASSIVE_CRAFTING;
+        if (upgrade.is(OUTPUT_INTERFACE)) return MeUpgradeType.OUTPUT_INTERFACE;
         return null;
+    }
+
+    public static ItemStack stack(HolderLookup.Provider registries, MeUpgradeType type) {
+        var upgrade = registries.lookupOrThrow(MekanismRegistries.Keys.UPGRADES).getOrThrow(forType(type));
+        return IUpgradeHelper.INSTANCE.asStack(upgrade);
     }
 }
